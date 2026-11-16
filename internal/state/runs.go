@@ -285,10 +285,10 @@ func (s *Store) Cancel(ctx context.Context, runID, requestID string) (Run, error
 	if err != nil {
 		return Run{}, err
 	}
-	if current.State != "queued" {
+	if current.State != "queued" && current.State != "preflight" && current.State != "dumping" {
 		return Run{}, conflict()
 	}
-	r, err := s.moveTx(ctx, tx, Transition{RunID: runID, From: "queued", To: "cancelled", Version: current.Version})
+	r, err := s.moveTx(ctx, tx, Transition{RunID: runID, From: current.State, To: "cancelled", Version: current.Version})
 	if err != nil {
 		return Run{}, err
 	}

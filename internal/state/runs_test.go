@@ -249,9 +249,129 @@ func TestCancelIdempotenceAndRequestNamespace(t *testing.T) {
 	if _, err = s.Move(ctx, Transition{RunID: other.ID, From: "queued", To: "preflight", Version: 1}); err != nil {
 		t.Fatal(err)
 	}
-	_, err = s.Cancel(ctx, other.ID, "cancel-2")
-	requireCode(t, err, safeerr.Conflict)
-	countRows(t, s, "run_commands", 1)
+	active, err := s.Cancel(ctx, other.ID, "cancel-2")
+	if err != nil || active.State != "cancelled" || active.Version != 3 {
+		t.Fatalf("preflight cancel: %+v %v", active, err)
+	}
+	countRows(t, s, "run_commands", 2)
+	countRows(t, s, "events", 5)
+}
+
+func TestCancelActiveRunReplaysDurableTerminalResult(t *testing.T) {
+	for _, from := range []string{"preflight", "dumping"} {
+		t.Run(from, func(t *testing.T) {
+			s, job := newFixture(t)
+			ctx := context.Background()
+			r := beginFixture(t, s, job, 1)
+			for _, next := range []string{"preflight", "dumping"} {
+				moved, err := s.Move(ctx, Transition{RunID: r.ID, From: r.State, To: next, Version: r.Version})
+				if err != nil {
+					t.Fatal(err)
+				}
+				r = moved
+				if next == from {
+					break
+				}
+			}
+			cancelled, err := s.Cancel(ctx, r.ID, "cancel-active")
+			if err != nil || cancelled.State != "cancelled" || cancelled.Version != r.Version+1 {
+				t.Fatalf("cancel: %+v %v", cancelled, err)
+			}
+			replayed, err := s.Cancel(ctx, r.ID, "cancel-active")
+			if err != nil || replayed != cancelled {
+				t.Fatalf("replay: %+v %v", replayed, err)
+			}
+			var commandVersion int64
+			if err := s.db.QueryRow("SELECT result_version FROM run_commands WHERE request_id='cancel-active'").Scan(&commandVersion); err != nil || commandVersion != cancelled.Version {
+				t.Fatalf("durable command version=%d: %v", commandVersion, err)
+			}
+			var eventType string
+			var payload []byte
+			if err := s.db.QueryRow("SELECT event_type,payload FROM events WHERE run_id=? AND sequence=?", r.ID, cancelled.Version).Scan(&eventType, &payload); err != nil || eventType != "operation.cancelled" || !bytes.Contains(payload, []byte(`"from":"`+from+`"`)) {
+				t.Fatalf("cancel event=%q payload=%s: %v", eventType, payload, err)
+			}
+			countRows(t, s, "events", int(cancelled.Version))
+			countRows(t, s, "run_commands", 1)
+		})
+	}
+}
+
+func TestCancelActiveRunLosesToTerminalTransition(t *testing.T) {
+	for _, terminalState := range []string{"failed", "staged"} {
+		t.Run(terminalState, func(t *testing.T) {
+			s, job := newFixture(t)
+			ctx := context.Background()
+			r := beginFixture(t, s, job, 1)
+			for _, next := range []string{"preflight", "dumping"} {
+				var err error
+				r, err = s.Move(ctx, Transition{RunID: r.ID, From: r.State, To: next, Version: r.Version})
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			code := ""
+			if terminalState == "failed" {
+				code = string(safeerr.Unavailable)
+			}
+			finished, err := s.Move(ctx, Transition{RunID: r.ID, From: "dumping", To: terminalState, Version: r.Version, ErrorCode: code})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = s.Cancel(ctx, r.ID, "cancel-late")
+			requireCode(t, err, safeerr.Conflict)
+			got, err := s.GetRun(ctx, r.ID)
+			if err != nil || got != finished {
+				t.Fatalf("terminal changed: %+v %v", got, err)
+			}
+			countRows(t, s, "run_commands", 0)
+			countRows(t, s, "events", 4)
+		})
+	}
+}
+
+func TestCancelAndTerminalMoveRaceHasOneWinner(t *testing.T) {
+	s, job := newFixture(t)
+	ctx := context.Background()
+	r := beginFixture(t, s, job, 1)
+	for _, next := range []string{"preflight", "dumping"} {
+		var err error
+		r, err = s.Move(ctx, Transition{RunID: r.ID, From: r.State, To: next, Version: r.Version})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	start := make(chan struct{})
+	type result struct {
+		run Run
+		err error
+	}
+	cancelled := make(chan result, 1)
+	staged := make(chan result, 1)
+	go func() { <-start; got, err := s.Cancel(ctx, r.ID, "cancel-race"); cancelled <- result{got, err} }()
+	go func() {
+		<-start
+		got, err := s.Move(ctx, Transition{RunID: r.ID, From: "dumping", To: "staged", Version: r.Version})
+		staged <- result{got, err}
+	}()
+	close(start)
+	c, m := <-cancelled, <-staged
+	if (c.err == nil) == (m.err == nil) {
+		t.Fatalf("expected one winner: cancel=%v stage=%v", c.err, m.err)
+	}
+	var winner result
+	if c.err == nil {
+		winner = c
+		requireCode(t, m.err, safeerr.Conflict)
+		countRows(t, s, "run_commands", 1)
+	} else {
+		winner = m
+		requireCode(t, c.err, safeerr.Conflict)
+		countRows(t, s, "run_commands", 0)
+	}
+	got, err := s.GetRun(ctx, r.ID)
+	if err != nil || got != winner.run {
+		t.Fatalf("winner mismatch: %+v %v", got, err)
+	}
 	countRows(t, s, "events", 4)
 }
 
