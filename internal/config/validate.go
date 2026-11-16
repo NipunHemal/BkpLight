@@ -133,6 +133,18 @@ func validate(c *Config) error {
 		if len(s.Databases) == 0 {
 			return invalid("sources.databases")
 		}
+		if s.Username != "" && !sourceUsernameOK(s.Type, s.Username) {
+			return invalid("sources.username")
+		}
+		if s.AuthDatabase != "" && !mongoAuthDatabaseOK(s.AuthDatabase) {
+			return invalid("sources.auth_database")
+		}
+		if s.ToolPath != "" && !sourceToolPathOK(c, s) {
+			return invalid("sources.tool_path")
+		}
+		if s.Type != "mongodb" && s.AuthDatabase != "" {
+			return invalid("sources.auth_database")
+		}
 		seen := map[string]bool{}
 		for _, db := range s.Databases {
 			if !textOK(db) || seen[db] {
@@ -212,6 +224,19 @@ func validate(c *Config) error {
 		if !ok {
 			return invalid("jobs.source")
 		}
+		if j.DeliveryMode != "" && j.DeliveryMode != "remote" && j.DeliveryMode != "local_only" {
+			return invalid("jobs.delivery_mode")
+		}
+		if isEnabled(j.Enabled) && j.DeliveryMode == "local_only" {
+			if source.Username == "" || source.ToolPath == "" || (source.Type == "mongodb" && source.AuthDatabase == "") || len(source.Databases) > 200 {
+				return invalid("jobs.source")
+			}
+			for _, db := range source.Databases {
+				if !localDatabaseOK(source.Type, db) {
+					return invalid("sources.databases")
+				}
+			}
+		}
 		if err := normalizeSchedule(&j.Schedule, c.Service.Timezone); err != nil {
 			return err
 		}
@@ -224,7 +249,7 @@ func validate(c *Config) error {
 			selected[d.ID] = true
 			required = required || d.Required
 		}
-		if isEnabled(j.Enabled) && !required {
+		if isEnabled(j.Enabled) && j.DeliveryMode != "local_only" && !required {
 			return invalid("jobs.destinations")
 		}
 		if j.Retention.KeepLast < 0 || j.Retention.KeepDays < 0 || (j.Retention.KeepLast == 0 && j.Retention.KeepDays == 0) || j.Retention.MinSuccessful < 1 {
@@ -261,6 +286,51 @@ func validate(c *Config) error {
 		c.Jobs[id] = j
 	}
 	return nil
+}
+
+func sourceToolPathOK(c *Config, s Source) bool {
+	if !privatePath(s.ToolPath) {
+		return false
+	}
+	want := "pg_dump"
+	if s.Type == "mongodb" {
+		want = "mongodump"
+	}
+	if path.Base(s.ToolPath) != want {
+		return false
+	}
+	for _, d := range []string{c.Service.StateDir, c.Service.StagingDir, c.Logging.Directory} {
+		if within(s.ToolPath, d) {
+			return false
+		}
+	}
+	for _, root := range c.Service.SecretRoots {
+		if within(s.ToolPath, root) {
+			return false
+		}
+	}
+	return true
+}
+
+func sourceUsernameOK(engine, user string) bool {
+	if !textOK(user) || strings.TrimSpace(user) == "" {
+		return false
+	}
+	if engine == "postgres" {
+		return len(user) <= 63 && !strings.HasPrefix(user, "-") && !strings.ContainsAny(user, " \t\r\n;,:\"'/=\\")
+	}
+	return len(user) <= 128
+}
+
+func mongoAuthDatabaseOK(db string) bool {
+	return textOK(db) && len(db) <= 64 && !strings.ContainsAny(db, "/\\. \"$*<>:|?,") && !strings.ContainsFunc(db, unicode.IsSpace)
+}
+
+func localDatabaseOK(engine, db string) bool {
+	if engine == "mongodb" {
+		return mongoAuthDatabaseOK(db)
+	}
+	return len(db) <= 63 && !strings.HasPrefix(db, "-") && db != "all" && db != "globals" && !strings.ContainsAny(db, " \t\r\n;,'\"/\\*?%#=:")
 }
 
 func secretPath(c *Config, p string) bool {

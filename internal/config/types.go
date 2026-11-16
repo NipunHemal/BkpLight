@@ -27,6 +27,9 @@ type Source struct {
 	Type            string   `yaml:"type" json:"type"`
 	Host            string   `yaml:"host" json:"host"`
 	Port            int      `yaml:"port" json:"port"`
+	Username        string   `yaml:"username" json:"username"`
+	AuthDatabase    string   `yaml:"auth_database" json:"auth_database"`
+	ToolPath        string   `yaml:"tool_path" json:"tool_path"`
 	CredentialsFile string   `yaml:"credentials_file" json:"credentials_file"`
 	Databases       []string `yaml:"databases" json:"databases"`
 	Consistency     string   `yaml:"consistency" json:"consistency"`
@@ -50,6 +53,7 @@ type Destination struct {
 type Job struct {
 	Enabled      *bool            `yaml:"enabled,omitempty" json:"enabled"`
 	Source       string           `yaml:"source" json:"source"`
+	DeliveryMode string           `yaml:"delivery_mode" json:"delivery_mode"`
 	Schedule     Schedule         `yaml:"schedule" json:"schedule"`
 	Destinations []JobDestination `yaml:"destinations" json:"destinations"`
 	Retention    Retention        `yaml:"retention" json:"retention"`

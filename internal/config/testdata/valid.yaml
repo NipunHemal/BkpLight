@@ -8,6 +8,14 @@ service:
 sources: {}
 destinations: {}
 jobs: {}
+# Local-only manual backup fragment (also set staging budgets and encryption):
+# sources:
+#   pg: {type: postgres, host: db.internal, port: 5432, username: backup_user,
+#        credentials_file: /run/secrets/pg, tool_path: /usr/bin/pg_dump, databases: [app]}
+# jobs:
+#   daily: {source: pg, delivery_mode: local_only, schedule: {daily: '02:30'},
+#           destinations: [], retention: {keep_last: 2}}
+# A MongoDB source also needs auth_database and uses a mongodump tool_path.
 restore_targets: {}
 verification_targets: {}
 encryption: {}

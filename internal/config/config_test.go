@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"reflect"
 	"strings"
@@ -286,4 +287,111 @@ func TestTLSActiveDependencies(t *testing.T) {
 	if got := SecretRefs(accepted(t, s)); !reflect.DeepEqual(got, want) {
 		t.Fatalf("disabled TLS dependency retained: %v", got)
 	}
+}
+
+func localOnly(t *testing.T, source string) string {
+	t.Helper()
+	s := active(t)
+	s = strings.Replace(s, "sources: {pg: {type: postgres, host: db.internal, port: 5432, credentials_file: /run/secrets/shared, databases: [app]}}", "sources: {pg: {type: postgres, host: db.internal, port: 5432, credentials_file: /run/secrets/shared, databases: [app], "+source+"}}", 1)
+	s = strings.Replace(s, "destinations: [{id: remote, required: true}]", "delivery_mode: local_only, destinations: []", 1)
+	return s
+}
+
+func TestLocalOnlySourceAndDelivery(t *testing.T) {
+	s := localOnly(t, "username: backup_user, tool_path: /usr/bin/pg_dump")
+	c := accepted(t, s)
+	if c.Sources["pg"].Username != "backup_user" || c.Sources["pg"].ToolPath != "/usr/bin/pg_dump" || c.Jobs["daily"].DeliveryMode != "local_only" || len(c.Jobs["daily"].Destinations) != 0 {
+		t.Fatal("local-only source fields or delivery mode lost")
+	}
+	if got := SecretRefs(c); !reflect.DeepEqual(got, []string{"/run/secrets/shared", "/run/secrets/sign"}) {
+		t.Fatalf("local-only secret dependencies: %v", got)
+	}
+	_, snapshot, err := Revision(c)
+	if err != nil || !bytes.Contains(snapshot, []byte(`"delivery_mode":"local_only"`)) || !bytes.Contains(snapshot, []byte(`"username":"backup_user"`)) || !bytes.Contains(snapshot, []byte(`"tool_path":"/usr/bin/pg_dump"`)) {
+		t.Fatal("invalid local-only revision")
+	}
+	changed := c
+	changed.Sources = map[string]Source{"pg": c.Sources["pg"]}
+	updated := changed.Sources["pg"]
+	updated.Username = "other_backup_user"
+	changed.Sources["pg"] = updated
+	newID, _, err := Revision(changed)
+	oldID, _, oldErr := Revision(c)
+	if err != nil || oldErr != nil || newID == oldID {
+		t.Fatal("source identity change did not change revision")
+	}
+	for name, change := range map[string][2]string{
+		"username_missing": {"username: backup_user, ", ""},
+		"username_blank":   {"username: backup_user", "username: ' '"},
+		"username_control": {"username: backup_user", "username: \"bad\\nname\""},
+		"username_slash":   {"username: backup_user", "username: bad/name"},
+		"username_long":    {"username: backup_user", "username: " + strings.Repeat("u", 64)},
+		"tool_missing":     {", tool_path: /usr/bin/pg_dump", ""},
+		"tool_relative":    {"/usr/bin/pg_dump", "usr/bin/pg_dump"},
+		"tool_unclean":     {"/usr/bin/pg_dump", "/usr/bin/../bin/pg_dump"},
+		"tool_secret":      {"/usr/bin/pg_dump", "/run/secrets/pg_dump"},
+		"tool_writable":    {"/usr/bin/pg_dump", "/var/lib/bkplight/state/pg_dump"},
+		"wrong_tool":       {"/usr/bin/pg_dump", "/usr/bin/mongodump"},
+		"unknown_mode":     {"delivery_mode: local_only", "delivery_mode: unknown"},
+	} {
+		t.Run(name, func(t *testing.T) { reject(t, strings.Replace(s, change[0], change[1], 1)) })
+	}
+	// The historical remote mode remains valid with its existing source fields.
+	accepted(t, active(t))
+	reject(t, strings.Replace(active(t), "destinations: [{id: remote, required: true}]", "destinations: []", 1))
+	reject(t, strings.Replace(active(t), "destinations: [{id: remote, required: true}]", "delivery_mode: remote, destinations: []", 1))
+}
+
+func TestLocalOnlyMongoAuthDatabaseAndSelectionBound(t *testing.T) {
+	s := localOnly(t, "username: backup_user, auth_database: admin, tool_path: /usr/bin/mongodump")
+	s = strings.Replace(s, "type: postgres", "type: mongodb, consistency: live_not_guaranteed", 1)
+	c := accepted(t, s)
+	if c.Sources["pg"].AuthDatabase != "admin" {
+		t.Fatal("Mongo auth database lost")
+	}
+	for name, change := range map[string][2]string{
+		"missing":    {"auth_database: admin, ", ""},
+		"blank":      {"auth_database: admin", "auth_database: ' '"},
+		"slash":      {"auth_database: admin", "auth_database: bad/name"},
+		"wrong_tool": {"/usr/bin/mongodump", "/usr/bin/pg_dump"},
+	} {
+		t.Run(name, func(t *testing.T) { reject(t, strings.Replace(s, change[0], change[1], 1)) })
+	}
+	pg := localOnly(t, "username: backup_user, auth_database: admin, tool_path: /usr/bin/pg_dump")
+	reject(t, pg)
+	for _, n := range []int{200, 201} {
+		dbs := make([]string, n)
+		for i := range dbs {
+			dbs[i] = fmt.Sprintf("db%d", i)
+		}
+		candidate := strings.Replace(localOnly(t, "username: backup_user, tool_path: /usr/bin/pg_dump"), "databases: [app]", "databases: ["+strings.Join(dbs, ", ")+"]", 1)
+		if n == 200 {
+			accepted(t, candidate)
+		} else {
+			reject(t, candidate)
+		}
+	}
+}
+
+func TestLocalOnlyDatabaseNamesMatchProducerAdmission(t *testing.T) {
+	postgres := localOnly(t, "username: backup_user, tool_path: /usr/bin/pg_dump")
+	mongo := localOnly(t, "username: backup_user, auth_database: admin, tool_path: /usr/bin/mongodump")
+	mongo = strings.Replace(mongo, "type: postgres", "type: mongodb, consistency: live_not_guaranteed", 1)
+	for name, fixture := range map[string]struct {
+		base string
+		db   string
+	}{
+		"postgres_space":     {postgres, "sales data"},
+		"postgres_reserved":  {postgres, "all"},
+		"postgres_too_long":  {postgres, strings.Repeat("d", 64)},
+		"mongo_dot":          {mongo, "bad.name"},
+		"mongo_too_long":     {mongo, strings.Repeat("d", 65)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			reject(t, strings.Replace(fixture.base, "databases: [app]", "databases: ['"+fixture.db+"']", 1))
+		})
+	}
+	// Existing remote configurations continue to decode even when their
+	// database selection cannot yet be executed by the M02 producers.
+	accepted(t, strings.Replace(active(t), "databases: [app]", "databases: ['sales data']", 1))
 }
