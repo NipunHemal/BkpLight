@@ -1,6 +1,6 @@
 # ADR-002: Local staging run outcome
 
-**Document status:** Proposed for scoped H1 approval on 2026-11-16; no T06 contract implementation yet.
+**Document status:** Accepted under scoped H1 approval on 2026-11-16; T06 implementation pending.
 
 ## Purpose
 
@@ -16,7 +16,7 @@ The approved [system overview](../02-architecture/system-overview.md) defines `s
 2. **Nonterminal `staged` until M03 upload:** keeps one run for the entire future flow, but M02 runs cannot finish truthfully and restart/health semantics remain ambiguous for months.
 3. **Existing `succeeded` plus a `local_only` qualifier:** minimizes state changes, but existing consumers and operators can mistake local staging for a protected remote copy.
 
-## Proposed decision
+## Accepted decision
 
 Choose option 1. Add `staged` as a terminal `runs` state through a new migration and update the API/client state validation together. M02 manual backup reaches `staged` after all selected artifacts have a committed catalog record and finalized encrypted file. A run with any failed selected database reaches `failed` and retains successful artifacts for inspection. `staged` explicitly means **local only**; it makes no remote durability or restore claim. M03 delivery attempts and remote copy states will reference the immutable artifact and originating run without changing the terminal M02 backup result. Only remote copy records can later establish remote protection.
 
@@ -31,7 +31,7 @@ Allow an explicit local-only job mode with no remote destination during M02; a j
 
 ## Approval and validation
 
-- **Approval:** TODO human decision on this proposed contract. Do not record acceptance from the earlier M02 execution approval.
+- **Approval:** H1-2026-11-16; the human project owner answered the explicit ADR-002 question, "Approve ADR-002: staged plus separate delivery records (Recommended)." Scope is this local-only run outcome and the future separate delivery linkage; it does not authorize M03 provider work, a push, merge or production deployment.
 - **T06 validation:** migration/transition tests, API/client round-trip, restart recovery, local-only config, mixed database outcomes and truthful health/history.
 - **T07 validation:** real PostgreSQL and MongoDB BkpLight-produced encrypted artifacts, isolated decrypt/restore, and explicit local-only status.
 

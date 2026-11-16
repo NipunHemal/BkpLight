@@ -4,6 +4,8 @@
 
 ## M02 T04/T05 producer handoff - 2026-11-16
 
+The human approved ADR-002 under scoped H1 in the follow-up answer. The detailed [T06 task plan](../03-planning/implementation-plans/2026-11-16-m02-t06-manual-orchestration.md) is ready; proceed under existing M02 H2 with a fresh implementer and reviewer per task. The pending-approval sentence below is historical.
+
 T04 `4868c2c` and T05 `83f1898` are local task commits. Antigravity implementers ran in isolated source-only clones, and independent reviews were applied before controller WSL verification. PostgreSQL emits selected custom-format archives; MongoDB emits selected gzip archives with `mongo_live_not_guaranteed`. T05 fixes include bounded version output, strict version parsing, short-write detection, host-list rejection and a minimum stream length. The archive prefix/length checks are preliminary; T07 must decrypt and restore a real BkpLight-produced archive. T06 is blocked on scoped human acceptance of [ADR-002](../04-decisions/ADR-002-local-staging-run-outcome.md), which proposes a terminal local-only `staged` run and later separate delivery attempts. Do not claim remote protection from local staging. No new push, merge or deployment authorization exists.
 
 ## M02 fixture gate handoff - 2026-11-16

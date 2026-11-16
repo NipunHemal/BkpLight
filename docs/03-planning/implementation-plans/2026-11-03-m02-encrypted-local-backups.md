@@ -42,7 +42,7 @@
 | T03 Artifact catalog and recovery | done | T02 | SQLite v2 migration, encrypted manifest, integrity check, restart primitives | `a1cbc5d` |
 | T04 PostgreSQL selected-database producer | done | T01-T03 | custom-format dumps with version/permission/scope evidence | `4868c2c` |
 | T05 Standalone MongoDB producer | done | T01-T03 | archive/gzip dumps with explicit live-consistency limit | `83f1898` |
-| T06 M02 run orchestration and local control | blocked on contract approval | T04-T05, ADR-002 | manual backup run, per-database outcomes and history | TODO |
+| T06 M02 run orchestration and local control | ready | T04-T05, accepted ADR-002 | manual backup run, per-database outcomes and history; [T06 task plan](2026-11-16-m02-t06-manual-orchestration.md) | TODO |
 | T07 Integrated acceptance and review | backlog | T06 | end-to-end, fault and resource evidence | TODO |
 
 ### Task 1: Fixture and compatibility gate
