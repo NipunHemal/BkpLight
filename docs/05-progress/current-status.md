@@ -1,6 +1,10 @@
 # Current status
 
-**Document status:** M02 on `feature/m02-completion`; T01-T03 done, T04-T07 pending; release not_started, 2026-11-16.
+**Document status:** M02 on `feature/m02-completion`; T01-T05 done, T06-T07 pending; release not_started, 2026-11-16.
+
+## M02 producers reviewed - 2026-11-16
+
+T04 PostgreSQL producer is committed in `4868c2c`; T05 standalone MongoDB producer is committed in `83f1898`. Both were implemented through isolated Antigravity tasks, imported into this worktree, corrected after independent review, and verified in native WSL. T05's final focused and full `go test` runs passed; earlier race, vet and build runs passed before the final narrow host-validation fix. The native T01 fixture qualifies the actual tools and databases, but BkpLight has not yet produced a complete encrypted backup or performed an isolated restore. T06 must wire the producers to staging/catalog and local control. Its public local-staged run result is a material contract choice proposed in [ADR-002](../04-decisions/ADR-002-local-staging-run-outcome.md); human H1 disposition is pending. T07 end-to-end acceptance follows T06. No new push, merge, cloud upload or production deployment is authorized.
 
 ## M02 disposable fixture gate passed - 2026-11-16
 

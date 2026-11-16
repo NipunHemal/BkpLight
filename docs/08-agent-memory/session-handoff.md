@@ -1,6 +1,10 @@
 # Session handoff
 
-**Document status:** M02 on `feature/m02-completion`; T01-T03 done, T04-T07 pending; release not_started, 2026-11-16.
+**Document status:** M02 on `feature/m02-completion`; T01-T05 done, T06-T07 pending; release not_started, 2026-11-16.
+
+## M02 T04/T05 producer handoff - 2026-11-16
+
+T04 `4868c2c` and T05 `83f1898` are local task commits. Antigravity implementers ran in isolated source-only clones, and independent reviews were applied before controller WSL verification. PostgreSQL emits selected custom-format archives; MongoDB emits selected gzip archives with `mongo_live_not_guaranteed`. T05 fixes include bounded version output, strict version parsing, short-write detection, host-list rejection and a minimum stream length. The archive prefix/length checks are preliminary; T07 must decrypt and restore a real BkpLight-produced archive. T06 is blocked on scoped human acceptance of [ADR-002](../04-decisions/ADR-002-local-staging-run-outcome.md), which proposes a terminal local-only `staged` run and later separate delivery attempts. Do not claim remote protection from local staging. No new push, merge or deployment authorization exists.
 
 ## M02 fixture gate handoff - 2026-11-16
 

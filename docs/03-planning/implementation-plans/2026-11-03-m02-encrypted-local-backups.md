@@ -12,6 +12,8 @@
 
 **Document status:** T01-T03 done; T04-T07 pending. Tasks 2-3 were locally integrated into `main` under the user's 2026-11-15 H3 instruction. On 2026-11-16 the user authorized an isolated M02 completion branch and changed the remaining plan's mode from `executing-plans` to `subagent-driven-development`. The disposable staging fixture is reachable by verified SSH-key access and T01 passed with synthetic data. The native T01 implementer hit a usage limit; the controller completed its partial work and Antigravity independently reviewed the task and fix. Shared credentials were not used and must be rotated. No credentials, host address or customer data belong in this plan. The brief authorizes local M02 task commits and staging fixture work, but no new push or merge.
 
+**Current task status (2026-11-16):** T01-T05 done. T04 `4868c2c`; T05 `83f1898`. T06 public contract awaits scoped H1 disposition of [ADR-002](../../04-decisions/ADR-002-local-staging-run-outcome.md); T07 depends on T06. The earlier document-status paragraph is retained as historical execution context.
+
 ## Global constraints and entry gates
 
 - Preserve the M01 public behavior and its truthful `not_implemented` response for unfinished endpoints. Enable only M02 functionality that has an end-to-end test.
@@ -38,9 +40,9 @@
 | T01 Fixture and compatibility gate | done | non-secret inventory; private access | tested engine/tool matrix and synthetic fixture harness | `bf67644`, `d6327ed` |
 | T02 Encrypted staging and budget | done | independent local synthetic fixtures; T01 for server tests | bounded ciphertext writer, private partial/finalize lifecycle | `0d42a51` |
 | T03 Artifact catalog and recovery | done | T02 | SQLite v2 migration, encrypted manifest, integrity check, restart primitives | `a1cbc5d` |
-| T04 PostgreSQL selected-database producer | ready | T01-T03 | custom-format dumps with version/permission/scope evidence | TODO |
-| T05 Standalone MongoDB producer | ready | T01-T03 | archive/gzip dumps with explicit live-consistency limit | TODO |
-| T06 M02 run orchestration and local control | backlog | T04-T05 | manual backup run, per-database outcomes and history | TODO |
+| T04 PostgreSQL selected-database producer | done | T01-T03 | custom-format dumps with version/permission/scope evidence | `4868c2c` |
+| T05 Standalone MongoDB producer | done | T01-T03 | archive/gzip dumps with explicit live-consistency limit | `83f1898` |
+| T06 M02 run orchestration and local control | blocked on contract approval | T04-T05, ADR-002 | manual backup run, per-database outcomes and history | TODO |
 | T07 Integrated acceptance and review | backlog | T06 | end-to-end, fault and resource evidence | TODO |
 
 ### Task 1: Fixture and compatibility gate
