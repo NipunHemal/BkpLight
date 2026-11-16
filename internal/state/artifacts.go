@@ -4,10 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"path/filepath"
-	"strings"
 	"time"
 
+	"bkplight.local/bkplight/internal/archive"
 	"bkplight.local/bkplight/internal/safeerr"
 	sqlite "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -67,15 +66,8 @@ func (s *Store) BeginArtifact(ctx context.Context, a ArtifactIntent) error {
 	return nil
 }
 
-func validManifestName(name string) bool {
-	if name == "" || len(name) > 128 || name == "." || name == ".." || filepath.Base(name) != name || strings.ContainsAny(name, "\\\x00\r\n") {
-		return false
-	}
-	return true
-}
-
 func (s *Store) StageArtifact(ctx context.Context, a ArtifactStage, files ArtifactVerifier) error {
-	if files == nil || !validHex(a.ID, 32) || a.RelativePath != a.ID+".age" || a.CiphertextSize <= 0 || !validHex(a.CiphertextSHA256, 64) || !validManifestName(a.ManifestRef) || a.ManifestSize <= 0 || !validHex(a.ManifestSHA256, 64) || a.CapturedTo.IsZero() {
+	if files == nil || !validHex(a.ID, 32) || a.RelativePath != a.ID+".age" || a.CiphertextSize <= 0 || !validHex(a.CiphertextSHA256, 64) || a.ManifestRef != archive.ManifestFilename(a.ID) || a.ManifestSize <= 0 || !validHex(a.ManifestSHA256, 64) || a.CapturedTo.IsZero() {
 		return invalid("artifact_stage")
 	}
 	if err := files.Verify(a.RelativePath, a.CiphertextSize, a.CiphertextSHA256); err != nil {
@@ -125,7 +117,8 @@ func (s *Store) GetArtifact(ctx context.Context, id string) (Artifact, error) {
 }
 
 // ReconcileArtifacts removes staged eligibility when either encrypted file no
-// longer matches its committed receipt. It leaves bytes for operator diagnosis.
+// longer matches its receipt or the manifest filename belongs to a different
+// artifact. It leaves bytes for operator diagnosis.
 func (s *Store) ReconcileArtifacts(ctx context.Context, files ArtifactVerifier) error {
 	if files == nil {
 		return invalid("artifact_verifier")
@@ -153,7 +146,9 @@ func (s *Store) ReconcileArtifacts(ctx context.Context, files ArtifactVerifier) 
 		if err != nil {
 			return err
 		}
-		if files.Verify(a.RelativePath, a.CiphertextSize, a.CiphertextSHA256) == nil && files.Verify(a.ManifestRef, a.ManifestSize, a.ManifestSHA256) == nil {
+		if a.ManifestRef == archive.ManifestFilename(a.ID) &&
+			files.Verify(a.RelativePath, a.CiphertextSize, a.CiphertextSHA256) == nil &&
+			files.Verify(a.ManifestRef, a.ManifestSize, a.ManifestSHA256) == nil {
 			continue
 		}
 		result, err := s.db.ExecContext(ctx, "UPDATE artifacts SET state='interrupted' WHERE id=? AND state='staged'", id)

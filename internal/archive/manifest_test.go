@@ -44,7 +44,9 @@ func TestWriteManifestEncryptsAndBindsArtifactScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if manifestFile.RelativePath == archiveFile.RelativePath || manifestFile.CiphertextSize <= 0 {
+	// Pin the existing catalog filename for a known artifact ID across upgrades.
+	const wantFilename = "543f2284ae1cb5af65272e8e18ed971c.age"
+	if manifestFile.RelativePath != wantFilename || manifestFile.CiphertextSize <= 0 {
 		t.Fatal("manifest did not get a separate encrypted artifact")
 	}
 	ciphertext, err := os.ReadFile(filepath.Join(dir, manifestFile.RelativePath))

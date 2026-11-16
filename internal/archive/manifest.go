@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"bkplight.local/bkplight/internal/safeerr"
@@ -41,6 +42,12 @@ func validManifest(m Manifest) bool {
 	return m.Engine == "mongo" && m.ScopeKind == "database" && m.Consistency == "mongo_live_not_guaranteed"
 }
 
+// ManifestFilename returns the deterministic ciphertext filename for an artifact ID.
+func ManifestFilename(artifactID string) string {
+	sum := sha256.Sum256([]byte("bkplight-manifest-v1\x00" + artifactID))
+	return hex.EncodeToString(sum[:16]) + ".age"
+}
+
 // WriteManifest persists only age ciphertext; the plaintext JSON exists only
 // in memory and is bound to the finalized archive receipt.
 func WriteManifest(ctx context.Context, s *Stager, recipients []string, m Manifest) (ArtifactFile, error) {
@@ -54,8 +61,7 @@ func WriteManifest(ctx context.Context, s *Stager, recipients []string, m Manife
 	if err != nil {
 		return ArtifactFile{}, stageError(safeerr.Invalid)
 	}
-	sum := sha256.Sum256([]byte("bkplight-manifest-v1\x00" + m.ArtifactID))
-	id := hex.EncodeToString(sum[:16])
+	id := strings.TrimSuffix(ManifestFilename(m.ArtifactID), ".age")
 	session, err := s.Begin(ctx, id, recipients, int64(len(plain))+512)
 	if err != nil {
 		return ArtifactFile{}, err

@@ -47,6 +47,10 @@ func TestExistingV1StateUpgradesToArtifactSchema(t *testing.T) {
 	if _, err := db.Exec("PRAGMA user_version=1"); err != nil {
 		t.Fatal(err)
 	}
+	const sentinel = 73
+	if _, err := db.Exec("UPDATE health_probe SET tick=? WHERE singleton=1", sentinel); err != nil {
+		t.Fatal(err)
+	}
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -69,6 +73,7 @@ func TestExistingV1StateUpgradesToArtifactSchema(t *testing.T) {
 	if err != nil || len(backups) != 1 {
 		t.Fatalf("missing pre-upgrade state backup: %v %v", backups, err)
 	}
+	checkMigrationBackup(t, backups[0], 1, sentinel, "artifacts")
 }
 
 func TestNewerSchemaRejected(t *testing.T) { rejectMutatedDatabase(t, "PRAGMA user_version=99") }
@@ -148,13 +153,18 @@ func TestMigrationBackupRestore(t *testing.T) {
 	if err != nil || len(files) != 1 {
 		t.Fatalf("backup files %v: %v", files, err)
 	}
-	info, err := os.Stat(files[0])
+	checkMigrationBackup(t, files[0], 2, 73, "second")
+}
+
+func checkMigrationBackup(t *testing.T, backup string, wantVersion, wantTick int, newTable string) {
+	t.Helper()
+	info, err := os.Stat(backup)
 	if err != nil || info.Mode().Perm() != 0600 {
 		t.Fatal("backup not private", err)
 	}
 	// Restore the completed backup into a separate isolated directory.
 	restored := filepath.Join(t.TempDir(), "state.db")
-	data, err := os.ReadFile(files[0])
+	data, err := os.ReadFile(backup)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,15 +176,16 @@ func TestMigrationBackupRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	var tick int
-	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 2 {
+	var version, tick int
+	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != wantVersion {
 		t.Fatalf("restored version %d: %v", version, err)
 	}
-	if err = db.QueryRow("SELECT tick FROM health_probe").Scan(&tick); err != nil || tick != 73 {
+	if err = db.QueryRow("SELECT tick FROM health_probe").Scan(&tick); err != nil || tick != wantTick {
 		t.Fatalf("restored tick %d: %v", tick, err)
 	}
-	if _, err = db.Exec("SELECT * FROM second"); err == nil {
-		t.Fatal("backup contains new schema")
+	var tables int
+	if err = db.QueryRow("SELECT count(*) FROM sqlite_schema WHERE type='table' AND name=?", newTable).Scan(&tables); err != nil || tables != 0 {
+		t.Fatalf("restored schema unexpectedly contains %s: count=%d err=%v", newTable, tables, err)
 	}
 }
 

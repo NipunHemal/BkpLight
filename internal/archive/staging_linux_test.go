@@ -10,9 +10,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"bkplight.local/bkplight/internal/safeerr"
 	"filippo.io/age"
+	"golang.org/x/sys/unix"
 )
 
 const fixtureID = "0123456789abcdef0123456789abcdef"
@@ -106,6 +108,62 @@ func TestStagerVerifyRejectsTamperedCiphertext(t *testing.T) {
 	}
 	if err := stager.Verify(artifact.RelativePath, artifact.CiphertextSize, artifact.CiphertextSHA256); err == nil {
 		t.Fatal("tampered ciphertext passed hash verification")
+	}
+}
+
+func TestStagerVerifyRejectsFIFOWithoutBlocking(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "staging")
+	_, key := recipient(t)
+	stager, err := OpenStager(Options{Directory: dir, MaxBytes: 4096})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := stager.Begin(context.Background(), fixtureID, []string{key}, 0)
+	if err != nil {
+		stager.Close()
+		t.Fatal(err)
+	}
+	artifact, err := session.Finalize()
+	stager.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stager, err = OpenStager(Options{Directory: dir, MaxBytes: 4096})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, artifact.RelativePath)
+	if err := os.Remove(path); err != nil {
+		stager.Close()
+		t.Fatal(err)
+	}
+	if err := unix.Mkfifo(path, 0600); err != nil {
+		stager.Close()
+		t.Fatal(err)
+	}
+	result := make(chan error, 1)
+	go func() {
+		result <- stager.Verify(artifact.RelativePath, artifact.CiphertextSize, artifact.CiphertextSHA256)
+	}()
+	select {
+	case err := <-result:
+		stager.Close()
+		if err == nil {
+			t.Fatal("FIFO passed verification")
+		}
+	case <-time.After(time.Second):
+		// Supply a peer so a regressed blocking open can return and release the lock.
+		fd, err := unix.Open(path, unix.O_RDWR|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+		if err == nil {
+			defer unix.Close(fd)
+			select {
+			case <-result:
+				stager.Close()
+			case <-time.After(time.Second):
+			}
+		}
+		t.Fatal("verification blocked on FIFO")
 	}
 }
 

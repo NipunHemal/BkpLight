@@ -111,7 +111,8 @@ func (s *Stager) Verify(name string, size int64, digest string) error {
 		s.mu.Unlock()
 		return stageError(safeerr.Unavailable)
 	}
-	fd, err := unix.Openat(int(s.dir.Fd()), name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	// Open without waiting for a peer if a FIFO replaced the ciphertext.
+	fd, err := unix.Openat(int(s.dir.Fd()), name, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	s.mu.Unlock()
 	if err != nil {
 		return stageError(safeerr.Unavailable)
