@@ -1,6 +1,10 @@
 # Session handoff
 
-**Document status:** M02 completion resumed on `feature/m02-completion`; T02-T03 done, T01/T04-T07 blocked on fixture access; release not_started, 2026-11-16.
+**Document status:** M02 on `feature/m02-completion`; T01-T03 done, T04-T07 pending; release not_started, 2026-11-16.
+
+## M02 fixture gate handoff - 2026-11-16
+
+The latest authority is the user's attached M02 resume brief and later request to use Antigravity subagents. Strict-host-key SSH-key access to the disposable VPS now works. The run-owned private PostgreSQL and standalone MongoDB fixture and opt-in test are documented in the [compatibility matrix](../06-testing/m02-compatibility-matrix.md). T01 commits `bf67644` and `d6327ed` have passing real fixture/full WSL tests, vet, build and Antigravity focused review/re-review. T02/T03 fixes `6ba97df` and `7738d7e` have independent native reviews. Native subagent usage was exhausted during T01; the controller completed its partial work. Antigravity CLI works with the signed-in profile under escalation and can be used for narrow implementation/review without giving it secrets. T04/T05 are next, after the coordinator settles a shared producer interface and exclusive file ownership. Keep fixture resources until T07. M02 has no BkpLight-produced backup yet. No new push, merge or production deployment is approved. Never use or repeat credentials disclosed in chat; ask the user to rotate them outside this workspace.
 
 ## M02 completion resumption - 2026-11-16
 

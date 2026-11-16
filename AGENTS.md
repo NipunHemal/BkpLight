@@ -1,12 +1,14 @@
 # Agent instructions
 
-**Document status:** Active; M02 completion authorized in an isolated feature branch under subagent-driven development on 2026-11-16; T02-T03 done, T01 fixture access blocked; release not_started.
+**Document status:** Active; M02 completion authorized on `feature/m02-completion`; T01-T03 done with T01 disposable fixture evidence, T04-T07 pending; release not_started, 2026-11-16.
 
 ## Purpose
 
 Guide agents through verified project context, scoped work and evidence-based completion. Documentation templates and conversational proposals are not approved requirements or architecture.
 
 ## Current authorization and approval gates
+
+- Current execution (2026-11-16): SSH-key access to the disposable staging VPS now works with strict known-host checking; no chat-disclosed credential was used. The private Docker fixture and T01 compatibility matrix passed for PostgreSQL 16.16 and standalone MongoDB 7.0.41. T01 is committed as `bf67644` plus independently reviewed fix `d6327ed`; native WSL fixture/full tests, vet and build passed. T02/T03 scoped review fixes are `6ba97df` and `7738d7e`. T04-T07 remain pending and BkpLight has not yet produced a real backup. Antigravity 3.8 review was available through the signed-in CLI profile; a native implementer exhausted its usage quota during T01, so the controller completed and verified that task's partial work. No new push, merge or production deployment is authorized. See [compatibility matrix](docs/06-testing/m02-compatibility-matrix.md) and [M02 plan](docs/03-planning/implementation-plans/2026-11-03-m02-encrypted-local-backups.md).
 
 - Latest disposition (2026-11-16): the user supplied a resume brief authorizing completion of M02 with disposable staging fixtures and changed the recorded M02 execution mode from `executing-plans` to `subagent-driven-development`. This is scoped H2 for the remaining M02 plan, including local task commits and fixture setup after verified SSH-key access. Use a fresh implementer and independent reviewer per remaining task. The linked worktree is on `feature/m02-completion` from integrated `main` at `fc604fc`; the native WSL baseline passed. SSH-key login to the new disposable VPS is currently denied; the user is configuring key access. No new push or merge is authorized by this brief; H4 production deployment remains unapproved. See [current status](docs/05-progress/current-status.md).
 

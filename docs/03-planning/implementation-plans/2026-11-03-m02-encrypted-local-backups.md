@@ -6,11 +6,11 @@
 
 **Architecture:** Reuse the M01 daemon, private SQLite owner, strict YAML and supervised native-tool runner. Each database produces a separate age-encrypted `.partial` artifact; successful producer exit, durable finalize and a committed catalog record are required before it becomes staged. Remote upload, restore, schedules, retention and notifications remain later milestones.
 
-**Tech Stack:** Go on Linux, SQLite, native `pg_dump` and `mongodump`, age Go library v1.3.2, native WSL and disposable Docker fixture server. Exact source/tool/container versions: TODO after non-secret inventory and compatibility review.
+**Tech Stack:** Go on Linux, SQLite, native `pg_dump` and `mongodump`, age Go library v1.3.2, native WSL and disposable Docker fixture server. Tested fixture: PostgreSQL/`pg_dump` 16.16, standalone MongoDB 7.0.41/Database Tools 100.18.0 on Linux amd64; production versions remain TODO. See the [compatibility matrix](../../06-testing/m02-compatibility-matrix.md).
 
 **Spec:** [Approved architecture](../../02-architecture/system-overview.md), [database design](../../02-architecture/database-design.md), [security design](../../02-architecture/security-design.md), [M02 milestone](../milestones.md#m02---online-encrypted-database-archives-p0), [PRD](../../01-requirements/PRD.md).
 
-**Document status:** Execution blocked at Task 1; Tasks 2-3 complete and locally integrated into `main` under the user's 2026-11-15 H3 instruction. On 2026-11-16 the user authorized an isolated M02 completion branch and changed the remaining plan's mode from `executing-plans` to `subagent-driven-development`. The user authorized a disposable staging fixture with temporary database containers and synthetic data. Password-free SSH to that staging target was denied; the user is configuring SSH-key access. Shared credentials were not used and must be rotated. No credentials, host address or customer data belong in this plan. The new brief authorizes local M02 task commits and staging fixture work, but no new push or merge.
+**Document status:** T01-T03 done; T04-T07 pending. Tasks 2-3 were locally integrated into `main` under the user's 2026-11-15 H3 instruction. On 2026-11-16 the user authorized an isolated M02 completion branch and changed the remaining plan's mode from `executing-plans` to `subagent-driven-development`. The disposable staging fixture is reachable by verified SSH-key access and T01 passed with synthetic data. The native T01 implementer hit a usage limit; the controller completed its partial work and Antigravity independently reviewed the task and fix. Shared credentials were not used and must be rotated. No credentials, host address or customer data belong in this plan. The brief authorizes local M02 task commits and staging fixture work, but no new push or merge.
 
 ## Global constraints and entry gates
 
@@ -35,11 +35,11 @@
 
 | Task | Status | Dependencies | Deliverable | Commit |
 |---|---|---|---|---|
-| T01 Fixture and compatibility gate | blocked | non-secret inventory; private access | tested engine/tool matrix and synthetic fixture harness | TODO |
+| T01 Fixture and compatibility gate | done | non-secret inventory; private access | tested engine/tool matrix and synthetic fixture harness | `bf67644`, `d6327ed` |
 | T02 Encrypted staging and budget | done | independent local synthetic fixtures; T01 for server tests | bounded ciphertext writer, private partial/finalize lifecycle | `0d42a51` |
 | T03 Artifact catalog and recovery | done | T02 | SQLite v2 migration, encrypted manifest, integrity check, restart primitives | `a1cbc5d` |
-| T04 PostgreSQL selected-database producer | blocked | T01-T03 | custom-format dumps with version/permission/scope evidence | TODO |
-| T05 Standalone MongoDB producer | blocked | T01-T03 | archive/gzip dumps with explicit live-consistency limit | TODO |
+| T04 PostgreSQL selected-database producer | ready | T01-T03 | custom-format dumps with version/permission/scope evidence | TODO |
+| T05 Standalone MongoDB producer | ready | T01-T03 | archive/gzip dumps with explicit live-consistency limit | TODO |
 | T06 M02 run orchestration and local control | backlog | T04-T05 | manual backup run, per-database outcomes and history | TODO |
 | T07 Integrated acceptance and review | backlog | T06 | end-to-end, fault and resource evidence | TODO |
 
@@ -51,9 +51,9 @@
 
 - [ ] Record PostgreSQL and MongoDB fixture image digests, their server and dump-tool versions, architecture, Docker networks, database sizes and sample data shape. Compare against official tool compatibility documentation.
 - [ ] Write failing tests for private-only network reachability, online writes during dump, unsupported client/server combinations, and required permissions. Establish safe failure signatures before production adapter code.
-- [ ] Build the fixture harness using the disposable server only after the rotated credential and private SSH access exist; use local native WSL fixtures meanwhile. The fixture must create uniquely named temporary containers/volumes and remove only resources it created.
-- [ ] Run: `go test ./tests/integration -run TestBackupFixture -count=1 -timeout 120s` from the native Linux snapshot after sync. Record actual output and skip reasons; a skipped fixture is not a pass.
-- [ ] Review the exact staged diff and secret scan; commit `test(m02): qualify database fixture matrix`.
+- [x] Use key-based private access to the disposable server. The controller provisioned uniquely labeled database containers/volumes and private credentials before the harness. The harness verifies those exact resources, creates only self-removing client containers, and keeps the database services until T07. Ruling: repeatability assumes this documented pre-provisioned fixture, not one-command provisioning from a blank host; cost if wrong: a future tester must recreate the labeled fixture manually.
+- [x] Run `go test ./tests/integration -run TestBackupFixture -count=1 -timeout 160s -v` from the native Linux snapshot after sync. The initial 120-second budget was raised after observing an 85-second remote timeout during the second MongoDB archive. The final real fixture run passed in 93.32 seconds; an unset opt-in variable is a skip, not a pass.
+- [x] Review the exact staged diff and secret scan; commit `test(m02): qualify database fixture matrix` and reviewed cleanup fix.
 
 **Exit:** A reviewed, reproducible matrix exists. Unknown production versions stay explicitly unknown; fixture compatibility does not imply production support.
 
@@ -136,8 +136,8 @@
 
 ## Current blockers and approval
 
-1. **Private access:** rotate the chat-disclosed password and configure a private SSH key outside chat before using the disposable server. A password-free SSH probe was denied; no remote mutation occurred. The disclosed password was not used.
-2. **Compatibility:** record actual production source versions/sizes separately from disposable fixture versions. Select and verify exact native tool and image pins before source-adapter implementation; age v1.3.2 is already pinned and module-verified.
+1. **Private access resolved for disposable fixture:** strict-host-key, password-free SSH and the [tested matrix](../../06-testing/m02-compatibility-matrix.md) now support T04/T05. The chat-disclosed credentials were not used and should be rotated outside this project. Fixture data and containers remain only for T04-T07.
+2. **Production compatibility remains unknown:** record actual production source versions/sizes separately. The disposable tool and image pins qualify only the tested combinations; age v1.3.2 remains pinned and module-verified.
 3. **Contract decisions:** resolve the M02 local-staged run state and artifact manifest schema in a reviewed H2 revision; keep later M03 remote commit semantics separate.
 4. **H2 scope:** the user's 2026-11-16 resume brief switched the remaining M02 tasks to `subagent-driven-development`. Material changes outside approved architecture still reopen the affected approval; a new H3 integration and H4 deployment remain separate.
 

@@ -1,6 +1,10 @@
 # Current status
 
-**Document status:** M02 completion resumed on an isolated feature branch; T02-T03 done, T01 fixture access blocked; release not_started, 2026-11-16.
+**Document status:** M02 on `feature/m02-completion`; T01-T03 done, T04-T07 pending; release not_started, 2026-11-16.
+
+## M02 disposable fixture gate passed - 2026-11-16
+
+Verified SSH-key access with strict known-host checking to the user-authorized disposable VPS. Run-owned PostgreSQL 16.16 and standalone MongoDB 7.0.41 containers hold two synthetic databases each on an internal Docker network with no published ports. Dedicated backup users and native tools passed the [compatibility matrix](../06-testing/m02-compatibility-matrix.md), including selected-database exports under bounded writes, negative permission/auth checks, and PostgreSQL 15 client refusal against server 16. The final opt-in native WSL fixture test passed in 93.32 seconds; the full offline `go test ./...`, `go vet ./...`, and `go build ./cmd/bkplight` passed on the final tree. T01 commits are `bf67644` and Antigravity-reviewed cleanup fix `d6327ed`. Antigravity was reached through its signed-in CLI profile; a native T01 implementer hit its usage limit, so the controller completed and verified its partial work. T02/T03 review fixes are `6ba97df` and `7738d7e`. T04/T05 are ready; BkpLight has not yet produced or restored a real archive. The fixture containers and volumes remain for T04-T07. No new push, merge or production deployment is authorized. Cloud storage credentials shared in chat were not used; rotate them outside the project.
 
 ## M02 completion resumption - 2026-11-16
 
