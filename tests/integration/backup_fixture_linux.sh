@@ -4,7 +4,47 @@ set -Eeuo pipefail
 # include connection details and stay in the private temporary directory.
 umask 077
 scratch=$(mktemp -d)
-trap 'rm -f -- "$scratch"/{dump,diagnostics,inventory,writer}; rmdir -- "$scratch"' EXIT
+writer=
+mongo_writer_started=
+cleanup() {
+  local result=$?
+  trap - EXIT
+  for cidfile in "$scratch/pg.cid" "$scratch/mongo.cid"; do
+    if [[ -s "$cidfile" ]]; then
+      local cid
+      cid=$(<"$cidfile")
+      if [[ "$cid" =~ ^[0-9a-f]{64}$ ]]; then
+        timeout 8 docker rm -f "$cid" >/dev/null 2>&1 || true
+      fi
+    fi
+  done
+  if [[ -n "$writer" ]]; then
+    wait "$writer" 2>/dev/null || true
+  fi
+  if [[ "$mongo_writer_started" == yes ]]; then
+    timeout 12 docker run --rm --cidfile "$scratch/cleanup.cid" --pull never \
+      --network "$fixture" --label "bkplight.fixture=$label" \
+      --mount "type=bind,src=$secrets/mongo-root,dst=/fixture-owner,readonly" \
+      "$mongo_image" mongosh --host mongo --quiet --eval '
+        const password = require("fs").readFileSync("/fixture-owner", "utf8").trim();
+        const admin = db.getSiblingDB("admin");
+        const auth = admin.auth("fixture_admin", password);
+        if (auth !== 1 && auth?.ok !== 1) quit(1);
+        db.getSiblingDB("fixture_alpha").events.updateOne({_id: 1}, {$unset: {m02Qualification: ""}});
+      ' >/dev/null 2>&1 || true
+    if [[ -s "$scratch/cleanup.cid" ]]; then
+      local cleanup_cid
+      cleanup_cid=$(<"$scratch/cleanup.cid")
+      if [[ "$cleanup_cid" =~ ^[0-9a-f]{64}$ ]]; then
+        timeout 8 docker rm -f "$cleanup_cid" >/dev/null 2>&1 || true
+      fi
+    fi
+  fi
+  rm -f -- "$scratch"/{dump,diagnostics,inventory,writer,pg.cid,mongo.cid,cleanup.cid}
+  rmdir -- "$scratch"
+  exit "$result"
+}
+trap cleanup EXIT
 exec 2>"$scratch/diagnostics"
 trap 'printf "fixture check failed at script line %s\n" "$LINENO"' ERR
 
@@ -54,7 +94,7 @@ mongo_client() {
 ready_writer() {
   local pid=$1
   for ((attempt=0; attempt<100; attempt++)); do
-    kill -0 "$pid"
+    kill -0 "$pid" 2>/dev/null || return 1
     if grep -Fxq writer-ready "$scratch/writer"; then
       return
     fi
@@ -88,7 +128,7 @@ grep -Fq 'server version mismatch' "$scratch/inventory"
 echo 'PostgreSQL older client refused newer server'
 
 echo 'qualifying PostgreSQL archives during a bounded writer transaction'
-docker run --rm -i --pull never --network "$fixture" --label "bkplight.fixture=$label" \
+docker run --rm -i --cidfile "$scratch/pg.cid" --pull never --network "$fixture" --label "bkplight.fixture=$label" \
   --mount "type=bind,src=$secrets/pg-root,dst=/fixture-owner,readonly" \
   "$pg_image" sh -ec 'export PGPASSWORD="$(cat /fixture-owner)"; exec psql -XwAt -v ON_ERROR_STOP=1 -h pg -U fixture_admin -d fixture_alpha' \
   >"$scratch/writer" <<'SQL' &
@@ -125,21 +165,24 @@ for scope in fixture_alpha:events:10000 fixture_beta:measurements:5000; do
   echo "PostgreSQL verified $database.$table archive has $count rows and an index"
 done
 wait "$writer"
+writer=
 
 echo 'qualifying MongoDB tool, topology and inventory'
 mongo_client mongodump --version | sed -n '1p'
 docker exec "$mongo" mongod --version | sed -n '1p'
+: >"$scratch/diagnostics"
 mongo_owner() {
   local script
   script=$(cat)
-  docker run --rm --pull never --network "$fixture" --label "bkplight.fixture=$label" \
+  docker run --rm --cidfile "$scratch/mongo.cid" --pull never --network "$fixture" --label "bkplight.fixture=$label" \
     --mount "type=bind,src=$secrets/mongo-root,dst=/fixture-owner,readonly" \
     "$mongo_image" mongosh --host mongo --quiet --eval "$script"
 }
 if ! mongo_owner >"$scratch/inventory" <<'JS'
 const password = require("fs").readFileSync("/fixture-owner", "utf8").trim();
 const admin = db.getSiblingDB("admin");
-admin.auth("fixture_admin", password);
+const auth = admin.auth("fixture_admin", password);
+if (auth !== 1 && auth?.ok !== 1) quit(1);
 const topology = admin.runCommand({hello: 1});
 if (!topology.ok || topology.setName || topology.msg === "isdbgrid") quit(1);
 print("MongoDB standalone");
@@ -167,7 +210,9 @@ then
   exit 1
 fi
 grep -Fx 'MongoDB standalone' "$scratch/inventory"
-grep -E '^MongoDB fixture_(alpha\.events|beta\.measurements) docs\|data-bytes [0-9]+\|[0-9]+$' "$scratch/inventory"
+rm -f -- "$scratch/mongo.cid"
+grep -E '^MongoDB fixture_alpha\.events docs\|data-bytes 1000\|[0-9]+$' "$scratch/inventory"
+grep -E '^MongoDB fixture_beta\.measurements docs\|data-bytes 500\|[0-9]+$' "$scratch/inventory"
 if mongo_client mongodump --host mongo --db fixture_alpha --archive --gzip \
   > /dev/null 2>"$scratch/inventory"; then
   exit 1
@@ -176,9 +221,12 @@ grep -Eqi 'requires authentication|unauthorized|not authorized' "$scratch/invent
 echo 'MongoDB unauthenticated dump refused'
 
 echo 'qualifying MongoDB archives during bounded synthetic writes'
+: >"$scratch/diagnostics"
+mongo_writer_started=yes
 mongo_owner >"$scratch/writer" <<'JS' &
 const password = require("fs").readFileSync("/fixture-owner", "utf8").trim();
-db.getSiblingDB("admin").auth("fixture_admin", password);
+const auth = db.getSiblingDB("admin").auth("fixture_admin", password);
+if (auth !== 1 && auth?.ok !== 1) quit(1);
 const events = db.getSiblingDB("fixture_alpha").events;
 const row = {_id: 1};
 if (!events.findOne(row) || events.findOne(row).m02Qualification !== undefined) quit(1);
@@ -223,4 +271,5 @@ for scope in fixture_alpha:events:1000 fixture_beta:measurements:500; do
   echo "MongoDB verified $database.$collection export of $count documents"
 done
 wait "$writer"
+writer=
 echo 'fixture checks passed'
