@@ -477,3 +477,142 @@ func TestStagerQuarantinesUncatalogedFinalCiphertext(t *testing.T) {
 		_ = reopened.Close()
 	}
 }
+
+func TestStagerRefusesSecondDirectoryOwner(t *testing.T) {
+	options := Options{Directory: filepath.Join(t.TempDir(), "staging"), MaxBytes: 4096}
+	first, err := OpenStager(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	_, key := recipient(t)
+	session, err := first.Begin(context.Background(), fixtureID, []string{key}, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Abort()
+	if second, err := OpenStager(options); err == nil {
+		_ = second.Close()
+		t.Fatal("second owner opened a directory with an active artifact")
+	}
+	if _, err := session.Finalize(); err != nil {
+		t.Fatal(err)
+	}
+	if second, err := OpenStager(options); err == nil {
+		_ = second.Close()
+		t.Fatal("second owner opened a directory with a finalized artifact")
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	second, err := OpenStager(options)
+	if err != nil {
+		t.Fatalf("directory did not reopen after close: %v", err)
+	}
+	defer second.Close()
+}
+
+func TestStagerAbortRetainsChargeWhenUnlinkFails(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("unlink permission fault requires an unprivileged user")
+	}
+	options := Options{Directory: filepath.Join(t.TempDir(), "staging"), MaxBytes: 4096}
+	stager, err := OpenStager(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stager.Close()
+	_, key := recipient(t)
+	session, err := stager.Begin(context.Background(), fixtureID, []string{key}, options.MaxBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(options.Directory, 0500); err != nil {
+		t.Fatal(err)
+	}
+	abortErr := session.Abort()
+	if err := os.Chmod(options.Directory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if abortErr == nil {
+		t.Fatal("abort did not report unlink failure")
+	}
+	partial, err := os.Stat(filepath.Join(options.Directory, fixtureID+".partial"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if partial.Size() == 0 {
+		t.Fatal("fault did not retain ciphertext")
+	}
+	otherID := strings.Repeat("a", 32)
+	next, err := stager.Begin(context.Background(), otherID, []string{key}, options.MaxBytes)
+	if err == nil {
+		_ = next.Abort()
+		t.Fatal("stager admitted a reservation that exceeds the cap with retained ciphertext")
+	}
+	var stagedErr *safeerr.Error
+	if !errors.As(err, &stagedErr) || stagedErr.Code != safeerr.Busy {
+		t.Fatalf("expected capacity error, got %v", err)
+	}
+	if err := stager.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := OpenStager(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	if err := reopened.ReconcilePartials(); err != nil {
+		t.Fatal(err)
+	}
+	next, err = reopened.Begin(context.Background(), otherID, []string{key}, options.MaxBytes)
+	if err != nil {
+		t.Fatalf("restart cleanup did not reclaim retained ciphertext: %v", err)
+	}
+	if err := next.Abort(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type cancelAfterFileClose struct {
+	context.Context
+	cancel context.CancelFunc
+	file   *os.File
+}
+
+func (c cancelAfterFileClose) Err() error {
+	if _, err := c.file.Stat(); errors.Is(err, os.ErrClosed) {
+		c.cancel()
+	}
+	return c.Context.Err()
+}
+
+func TestStagerRefusesCancellationAtRenameBoundary(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "staging")
+	stager, err := OpenStager(Options{Directory: dir, MaxBytes: 4096})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stager.Close()
+	_, key := recipient(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	session, err := stager.Begin(ctx, fixtureID, []string{key}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Abort()
+	session.ctx = cancelAfterFileClose{Context: ctx, cancel: cancel, file: session.file}
+	if _, err := session.Finalize(); err == nil {
+		t.Fatal("stager finalized without checking for cancellation after closing the synced file")
+	}
+	if !errors.Is(ctx.Err(), context.Canceled) {
+		t.Fatal("finalize did not observe cancellation at the rename boundary")
+	}
+	if _, err := os.Stat(filepath.Join(dir, fixtureID+".age")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("cancelled artifact was published: %v", err)
+	}
+	if err := session.Abort(); err != nil {
+		t.Fatalf("aborting the closed partial failed: %v", err)
+	}
+}

@@ -54,7 +54,7 @@ type Session struct {
 
 func stageError(code safeerr.Code) error { return &safeerr.Error{Code: code, Field: "staging"} }
 
-// OpenStager owns a private directory by a retained no-follow descriptor.
+// OpenStager holds an exclusive lock on a private directory until Close.
 func OpenStager(o Options) (*Stager, error) {
 	if !filepath.IsAbs(o.Directory) || filepath.Clean(o.Directory) != o.Directory || o.Directory == "/" || o.MaxBytes <= 0 || o.MinFreeBytes < 0 {
 		return nil, stageError(safeerr.Invalid)
@@ -62,6 +62,13 @@ func OpenStager(o Options) (*Stager, error) {
 	dir, err := acquireDirectory(o.Directory)
 	if err != nil {
 		return nil, err
+	}
+	if err := unix.Flock(int(dir.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		_ = dir.Close()
+		if errors.Is(err, unix.EWOULDBLOCK) {
+			return nil, stageError(safeerr.Busy)
+		}
+		return nil, stageError(safeerr.Unavailable)
 	}
 	s := &Stager{dir: dir, opts: o, active: make(map[string]bool), syncDirectory: dir.Sync}
 	if err := s.scan(); err != nil {
@@ -281,6 +288,9 @@ func (session *Session) Finalize() (ArtifactFile, error) {
 	s := session.stager
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if session.ctx.Err() != nil {
+		return ArtifactFile{}, stageError(safeerr.Unavailable)
+	}
 	if err := unix.Renameat2(int(s.dir.Fd()), session.id+".partial", int(s.dir.Fd()), session.id+".age", unix.RENAME_NOREPLACE); err != nil {
 		return ArtifactFile{}, stageError(safeerr.Unavailable)
 	}
@@ -319,7 +329,7 @@ func (session *Session) abortLocked() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	closeErr := session.file.Close()
-	if session.renamed && errors.Is(closeErr, os.ErrClosed) {
+	if errors.Is(closeErr, os.ErrClosed) {
 		closeErr = nil
 	}
 	var removeErr error
@@ -327,7 +337,7 @@ func (session *Session) abortLocked() error {
 		removeErr = unix.Unlinkat(int(s.dir.Fd()), session.id+".partial", 0)
 	}
 	s.reserved -= session.reserve
-	if !session.renamed {
+	if !session.renamed && removeErr == nil {
 		s.used -= session.written
 	}
 	delete(s.active, session.id)
