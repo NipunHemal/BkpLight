@@ -139,7 +139,7 @@ func (s *Store) BeginRun(ctx context.Context, b Begin) (Run, bool, error) {
 
 func knownState(state string) bool {
 	switch state {
-	case "queued", "preflight", "dumping", "delivering", "succeeded", "degraded", "failed", "cancelled", "interrupted":
+	case "queued", "preflight", "dumping", "delivering", "succeeded", "degraded", "failed", "cancelled", "interrupted", "staged":
 		return true
 	}
 	return false
@@ -151,14 +151,14 @@ func allowed(from, to string) bool {
 	case "preflight":
 		return to == "dumping" || to == "failed" || to == "cancelled" || to == "interrupted"
 	case "dumping":
-		return to == "delivering" || to == "failed" || to == "cancelled" || to == "interrupted"
+		return to == "delivering" || to == "staged" || to == "failed" || to == "cancelled" || to == "interrupted"
 	case "delivering":
 		return to == "succeeded" || to == "degraded" || to == "failed" || to == "cancelled" || to == "interrupted"
 	}
 	return false
 }
 func terminal(state string) bool {
-	return state == "succeeded" || state == "degraded" || state == "failed" || state == "cancelled" || state == "interrupted"
+	return state == "succeeded" || state == "degraded" || state == "failed" || state == "cancelled" || state == "interrupted" || state == "staged"
 }
 func knownCode(code string) bool {
 	switch safeerr.Code(code) {
@@ -175,6 +175,9 @@ func validateTransition(t Transition) error {
 		return invalid("transition")
 	}
 	if !knownCode(t.ErrorCode) {
+		return invalid("error_code")
+	}
+	if t.To == "staged" && t.ErrorCode != "" {
 		return invalid("error_code")
 	}
 	return nil

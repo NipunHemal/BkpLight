@@ -7,14 +7,86 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
 
+func TestV2UpgradePreservesDependentRowsAndForeignKeys(t *testing.T) {
+	ms, err := loadMigrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "state.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range ms[:2] {
+		if _, err := db.Exec(string(m.sql)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec("INSERT INTO schema_migrations VALUES(?,?,1)", m.version, fmt.Sprintf("%x", sha256.Sum256(m.sql))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec("PRAGMA user_version=2"); err != nil {
+		t.Fatal(err)
+	}
+	configID, jobID, runID, artifactID := strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 32), strings.Repeat("d", 32)
+	for _, statement := range []string{
+		"INSERT INTO config_revisions VALUES('" + configID + "',x'7b7d',1)",
+		"INSERT INTO job_revisions VALUES('" + jobID + "','job','pg','" + configID + "',x'7b7d')",
+		"INSERT INTO runs(id,job_revision_id,request_id,payload_hash,state,version,started_at) VALUES('" + runID + "','" + jobID + "','request','" + strings.Repeat("e", 64) + "','dumping',3,1)",
+		"INSERT INTO events(run_id,sequence,event_type,payload,occurred_at) VALUES('" + runID + "',1,'operation.transition',x'7b7d',1)",
+		"INSERT INTO run_commands VALUES('cancel-request','" + runID + "','cancel','" + strings.Repeat("f", 64) + "',2)",
+		"INSERT INTO artifacts(id,run_id,source_id,database_scope,scope_kind,engine,tool_version,consistency,key_id,captured_from,state) VALUES('" + artifactID + "','" + runID + "','pg','app','database','postgres','pg_dump 17.1','postgres_per_database','key',1,'writing')",
+	} {
+		if _, err := db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(context.Background(), Options{Directory: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var version, n int
+	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 3 {
+		t.Fatalf("version=%d %v", version, err)
+	}
+	if err := s.db.QueryRow("PRAGMA foreign_keys").Scan(&n); err != nil || n != 1 {
+		t.Fatalf("foreign keys disabled after upgrade: %d %v", n, err)
+	}
+	for _, table := range []string{"runs", "events", "run_commands", "artifacts"} {
+		if err := s.db.QueryRow("SELECT count(*) FROM " + table).Scan(&n); err != nil || n != 1 {
+			t.Fatalf("%s rows=%d %v", table, n, err)
+		}
+	}
+	rows, err := s.db.Query("PRAGMA foreign_key_check")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	if rows.Next() || rows.Err() != nil {
+		t.Fatalf("foreign keys invalid: %v", rows.Err())
+	}
+	if _, err := s.Move(context.Background(), Transition{RunID: runID, From: "dumping", To: "staged", Version: 3}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestFoundationSchema(t *testing.T) {
 	s := openTestStore(t)
 	var version, count int
-	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 2 {
+	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 3 {
 		t.Fatalf("schema version %d: %v", version, err)
 	}
 	if err := s.db.QueryRow("SELECT count(*) FROM schema_migrations WHERE version=1 AND length(checksum)=64").Scan(&count); err != nil || count != 1 {
@@ -63,7 +135,7 @@ func TestExistingV1StateUpgradesToArtifactSchema(t *testing.T) {
 	}
 	defer store.Close()
 	var version int
-	if err := store.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 2 {
+	if err := store.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 3 {
 		t.Fatalf("upgraded version %d: %v", version, err)
 	}
 	if _, err := store.db.Exec("SELECT * FROM artifacts LIMIT 0"); err != nil {
@@ -84,7 +156,7 @@ func TestMissingMigrationLedgerRejected(t *testing.T) {
 	rejectMutatedDatabase(t, "DROP TABLE schema_migrations")
 }
 func TestLedgerVersionMismatchRejected(t *testing.T) {
-	rejectMutatedDatabase(t, "UPDATE schema_migrations SET version=3 WHERE version=2")
+	rejectMutatedDatabase(t, "UPDATE schema_migrations SET version=4 WHERE version=3")
 }
 func TestZeroVersionNonemptyRejected(t *testing.T) { rejectMutatedDatabase(t, "PRAGMA user_version=0") }
 
@@ -146,14 +218,14 @@ func TestMigrationBackupRestore(t *testing.T) {
 	}
 	var version int
 	s.db.QueryRow("PRAGMA user_version").Scan(&version)
-	if version != 3 {
+	if version != 4 {
 		t.Fatalf("version=%d", version)
 	}
 	files, err := filepath.Glob(filepath.Join(s.directory.Name(), "backup-*.db"))
 	if err != nil || len(files) != 1 {
 		t.Fatalf("backup files %v: %v", files, err)
 	}
-	checkMigrationBackup(t, files[0], 2, 73, "second")
+	checkMigrationBackup(t, files[0], 3, 73, "second")
 }
 
 func checkMigrationBackup(t *testing.T, backup string, wantVersion, wantTick int, newTable string) {
@@ -198,7 +270,7 @@ func TestMigrationRollback(t *testing.T) {
 	var version, count int
 	s.db.QueryRow("PRAGMA user_version").Scan(&version)
 	s.db.QueryRow("SELECT count(*) FROM schema_migrations").Scan(&count)
-	if version != 2 || count != 2 {
+	if version != 3 || count != 3 {
 		t.Fatalf("partial migration persisted: version %d ledger %d", version, count)
 	}
 	if _, err = s.db.Exec("SELECT * FROM partial"); err == nil {
@@ -222,7 +294,7 @@ func TestMigrationBackupFailure(t *testing.T) {
 	}
 	var version int
 	s.db.QueryRow("PRAGMA user_version").Scan(&version)
-	if version != 2 {
+	if version != 3 {
 		t.Fatal("version changed after backup failure")
 	}
 	if _, err = s.db.Exec("SELECT * FROM second"); err == nil {

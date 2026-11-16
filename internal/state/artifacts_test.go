@@ -2,6 +2,7 @@ package state
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -82,6 +83,7 @@ func testArtifactStage(t *testing.T, wrongReceipt string) {
 		CiphertextSHA256: archiveFile.CiphertextSHA256, ManifestRef: manifestFile.RelativePath,
 		ManifestSize: manifestFile.CiphertextSize, ManifestSHA256: manifestFile.CiphertextSHA256,
 		CapturedTo: intent.CapturedFrom.Add(time.Second),
+		Manifest:   archive.Manifest{Version: 1, ArtifactID: intent.ID, RunID: intent.RunID, SourceID: intent.SourceID, DatabaseScope: intent.DatabaseScope, ScopeKind: intent.ScopeKind, Engine: intent.Engine, ToolVersion: intent.ToolVersion, Consistency: intent.Consistency, KeyID: intent.KeyID, CapturedFrom: intent.CapturedFrom, CapturedTo: intent.CapturedFrom.Add(time.Second), Archive: archiveFile},
 	}
 	if wrongReceipt == "archive" || wrongReceipt == "other manifest" {
 		wrong := archiveFile
@@ -125,6 +127,10 @@ func testArtifactStage(t *testing.T, wrongReceipt string) {
 	if err != nil || got.State != "staged" || got.Consistency != "postgres_per_database" || got.ManifestRef != manifestFile.RelativePath {
 		t.Fatalf("staged artifact mismatch: %+v %v", got, err)
 	}
+	known, err := s.KnownArtifactFiles(context.Background())
+	if err != nil || !known[intent.ID] || !known[strings.TrimSuffix(manifestFile.RelativePath, ".age")] {
+		t.Fatalf("staged artifact not known: %+v %v", known, err)
+	}
 	if err := s.StageArtifact(context.Background(), stage, stager); err == nil {
 		t.Fatal("duplicate stage accepted")
 	}
@@ -141,6 +147,115 @@ func testArtifactStage(t *testing.T, wrongReceipt string) {
 	got, err = s.GetArtifact(context.Background(), intent.ID)
 	if err != nil || got.State != "interrupted" {
 		t.Fatalf("invalid staged artifact still eligible: %+v %v", got, err)
+	}
+}
+
+func TestArtifactStageRefusesManifestMetadataMismatch(t *testing.T) {
+	s, job := newFixture(t)
+	run := beginFixture(t, s, job, 212)
+	intent := fixtureArtifact(run.ID, strings.Repeat("e", 32), "database", "app")
+	if err := s.BeginArtifact(context.Background(), intent); err != nil {
+		t.Fatal(err)
+	}
+	// The intent is durable before producer completion; no receipt exists yet.
+	got, err := s.GetArtifact(context.Background(), intent.ID)
+	if err != nil || got.State != "writing" || got.ToolVersion != intent.ToolVersion {
+		t.Fatalf("intent: %+v %v", got, err)
+	}
+	stage := ArtifactStage{ID: intent.ID, RelativePath: intent.ID + ".age", CiphertextSize: 1, CiphertextSHA256: strings.Repeat("a", 64), ManifestRef: archive.ManifestFilename(intent.ID), ManifestSize: 1, ManifestSHA256: strings.Repeat("b", 64), CapturedTo: intent.CapturedFrom.Add(time.Second), Manifest: archive.Manifest{Version: 1, ArtifactID: intent.ID, RunID: intent.RunID, SourceID: intent.SourceID, DatabaseScope: intent.DatabaseScope, ScopeKind: intent.ScopeKind, Engine: intent.Engine, ToolVersion: "mismatched", Consistency: intent.Consistency, KeyID: intent.KeyID, CapturedFrom: intent.CapturedFrom, CapturedTo: intent.CapturedFrom.Add(time.Second), Archive: archive.ArtifactFile{RelativePath: intent.ID + ".age", CiphertextSize: 1, CiphertextSHA256: strings.Repeat("a", 64)}}}
+	requireCode(t, s.StageArtifact(context.Background(), stage, receiptVerifier{}), safeerr.Invalid)
+	got, err = s.GetArtifact(context.Background(), intent.ID)
+	if err != nil || got.State != "writing" {
+		t.Fatalf("mismatch staged: %+v %v", got, err)
+	}
+}
+
+type receiptVerifier struct{}
+
+func (receiptVerifier) Verify(string, int64, string) error { return nil }
+
+func TestArtifactsByRunAreBoundedOrderedAndIsolated(t *testing.T) {
+	s, job := newFixture(t)
+	a := beginFixture(t, s, job, 213)
+	b := beginFixture(t, s, job, 214)
+	for i := 3; i >= 1; i-- {
+		intent := fixtureArtifact(a.ID, strings.Repeat(string(rune('a'+i)), 32), "database", string(rune('a'+i)))
+		if err := s.BeginArtifact(context.Background(), intent); err != nil {
+			t.Fatal(err)
+		}
+	}
+	other := fixtureArtifact(b.ID, strings.Repeat("f", 32), "database", "other")
+	if err := s.BeginArtifact(context.Background(), other); err != nil {
+		t.Fatal(err)
+	}
+	items, err := s.ListArtifactsByRun(context.Background(), a.ID)
+	if err != nil || len(items) != 3 || items[0].ID >= items[1].ID || items[1].ID >= items[2].ID {
+		t.Fatalf("list: %+v %v", items, err)
+	}
+	if items[0].RunID != a.ID || items[2].RunID != a.ID {
+		t.Fatal("cross-run artifact")
+	}
+	_, err = s.ListArtifactsByRun(context.Background(), "bad")
+	requireCode(t, err, safeerr.Invalid)
+	known, err := s.KnownArtifactFiles(context.Background())
+	if err != nil || len(known) != 0 {
+		t.Fatalf("known: %+v %v", known, err)
+	}
+}
+
+func TestArtifactsByRunRejectsTruncatedHistory(t *testing.T) {
+	s, job := newFixture(t)
+	run := beginFixture(t, s, job, 215)
+	for i := 0; i < 201; i++ {
+		intent := fixtureArtifact(run.ID, fmt.Sprintf("%032x", i+1), "database", fmt.Sprintf("db-%d", i))
+		if err := s.BeginArtifact(context.Background(), intent); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := s.ListArtifactsByRun(context.Background(), run.ID)
+	requireCode(t, err, safeerr.Unavailable)
+}
+
+func TestWritingIntentFinalFileIsQuarantined(t *testing.T) {
+	s, job := newFixture(t)
+	run := beginFixture(t, s, job, 216)
+	intent := fixtureArtifact(run.ID, strings.Repeat("9", 32), "database", "app")
+	if err := s.BeginArtifact(context.Background(), intent); err != nil {
+		t.Fatal(err)
+	}
+	identity, err := age.GenerateX25519Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "staging")
+	stager, err := archive.OpenStager(archive.Options{Directory: dir, MaxBytes: 1 << 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stager.Close()
+	session, err := stager.Begin(context.Background(), intent.ID, []string{identity.Recipient().String()}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := session.Write([]byte("durable but uncataloged")); err != nil {
+		t.Fatal(err)
+	}
+	file, err := session.Finalize()
+	if err != nil {
+		t.Fatal(err)
+	}
+	known, err := s.KnownArtifactFiles(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := stager.QuarantineUncataloged(known); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, file.RelativePath)); !os.IsNotExist(err) {
+		t.Fatalf("uncataloged final file remained canonical: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, intent.ID+".orphan")); err != nil {
+		t.Fatalf("lost recovery evidence: %v", err)
 	}
 }
 

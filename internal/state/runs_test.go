@@ -199,6 +199,34 @@ func TestTerminalStateImmutable(t *testing.T) {
 	countRows(t, s, "events", 2)
 }
 
+func TestLocalStagedRunIsTerminalAndHasNoError(t *testing.T) {
+	s, job := newFixture(t)
+	r := beginFixture(t, s, job, 211)
+	ctx := context.Background()
+	for _, next := range []string{"preflight", "dumping"} {
+		moved, err := s.Move(ctx, Transition{RunID: r.ID, From: r.State, To: next, Version: r.Version})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r = moved
+	}
+	_, err := s.Move(ctx, Transition{RunID: r.ID, From: "dumping", To: "staged", Version: r.Version, ErrorCode: "unavailable"})
+	requireCode(t, err, safeerr.Invalid)
+	staged, err := s.Move(ctx, Transition{RunID: r.ID, From: "dumping", To: "staged", Version: r.Version})
+	if err != nil || staged.State != "staged" || staged.ErrorCode != "" {
+		t.Fatalf("stage: %+v %v", staged, err)
+	}
+	_, err = s.Move(ctx, Transition{RunID: r.ID, From: "staged", To: "delivering", Version: staged.Version})
+	requireCode(t, err, safeerr.Conflict)
+	if err := s.Recover(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetRun(ctx, r.ID)
+	if err != nil || got != staged {
+		t.Fatalf("recovery changed staged run: %+v %v", got, err)
+	}
+}
+
 func TestCancelIdempotenceAndRequestNamespace(t *testing.T) {
 	s, job := newFixture(t)
 	r := beginFixture(t, s, job, 1)

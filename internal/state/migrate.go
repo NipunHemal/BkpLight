@@ -52,7 +52,7 @@ func loadMigrations() ([]migration, error) {
 
 // migrate uses one owner connection for validation, a consistent pre-upgrade
 // backup and one transaction containing all pending SQL, checksums and version.
-func (s *Store) migrate(ctx context.Context, ms []migration) error {
+func (s *Store) migrate(ctx context.Context, ms []migration) (result error) {
 	if len(ms) == 0 {
 		return unavailable()
 	}
@@ -104,6 +104,20 @@ func (s *Store) migrate(ctx context.Context, ms []migration) error {
 			return err
 		}
 	}
+	// SQLite cannot rebuild a referenced table with foreign-key enforcement on.
+	// The v3 migration rebuilds runs; validate every FK before committing and
+	// restore enforcement on the owner connection even after a failed upgrade.
+	rebuildRuns := version > 0 && version < 3 && len(ms) >= 3
+	if rebuildRuns {
+		if _, err = conn.ExecContext(ctx, "PRAGMA foreign_keys=OFF"); err != nil {
+			return unavailable()
+		}
+		defer func() {
+			if _, restoreErr := conn.ExecContext(context.Background(), "PRAGMA foreign_keys=ON"); restoreErr != nil {
+				result = unavailable()
+			}
+		}()
+	}
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return unavailable()
@@ -114,6 +128,17 @@ func (s *Store) migrate(ctx context.Context, ms []migration) error {
 			return unavailable()
 		}
 		if _, err = tx.ExecContext(ctx, "INSERT INTO schema_migrations(version,checksum,applied_at) VALUES(?,?,?)", m.version, fmt.Sprintf("%x", sha256.Sum256(m.sql)), s.now().UTC().UnixMicro()); err != nil {
+			return unavailable()
+		}
+	}
+	if rebuildRuns {
+		rows, err := tx.QueryContext(ctx, "PRAGMA foreign_key_check")
+		if err != nil {
+			return unavailable()
+		}
+		bad := rows.Next()
+		rowErr, closeErr := rows.Err(), rows.Close()
+		if bad || rowErr != nil || closeErr != nil {
 			return unavailable()
 		}
 	}

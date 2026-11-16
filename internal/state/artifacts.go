@@ -22,6 +22,9 @@ type ArtifactStage struct {
 	ID, RelativePath, CiphertextSHA256, ManifestRef, ManifestSHA256 string
 	CiphertextSize, ManifestSize                                    int64
 	CapturedTo                                                      time.Time
+	// Manifest is the trusted in-process value passed to archive.WriteManifest.
+	// T07 verifies its encrypted on-disk plaintext by isolated decryption.
+	Manifest                                                        archive.Manifest
 }
 
 type Artifact struct {
@@ -76,6 +79,14 @@ func (s *Store) StageArtifact(ctx context.Context, a ArtifactStage, files Artifa
 	if err := files.Verify(a.ManifestRef, a.ManifestSize, a.ManifestSHA256); err != nil {
 		return unavailable()
 	}
+	intent, err := s.GetArtifact(ctx, a.ID)
+	if err != nil {
+		return err
+	}
+	m := a.Manifest
+	if m.Version != 1 || m.ArtifactID != intent.ID || m.RunID != intent.RunID || m.SourceID != intent.SourceID || m.DatabaseScope != intent.DatabaseScope || m.ScopeKind != intent.ScopeKind || m.Engine != intent.Engine || m.ToolVersion != intent.ToolVersion || m.Consistency != intent.Consistency || m.KeyID != intent.KeyID || m.CapturedFrom.UnixMicro() != intent.CapturedFrom.UnixMicro() || m.CapturedTo.UnixMicro() != a.CapturedTo.UnixMicro() || m.Archive.RelativePath != a.RelativePath || m.Archive.CiphertextSize != a.CiphertextSize || m.Archive.CiphertextSHA256 != a.CiphertextSHA256 {
+		return invalid("artifact_stage")
+	}
 	result, err := s.db.ExecContext(ctx, `UPDATE artifacts SET state='staged',captured_to=?,relative_path=?,ciphertext_size=?,ciphertext_sha256=?,manifest_ref=?,manifest_size=?,manifest_sha256=? WHERE id=? AND state='writing' AND captured_from<=?`, a.CapturedTo.UTC().UnixMicro(), a.RelativePath, a.CiphertextSize, a.CiphertextSHA256, a.ManifestRef, a.ManifestSize, a.ManifestSHA256, a.ID, a.CapturedTo.UTC().UnixMicro())
 	if err != nil {
 		return unavailable()
@@ -90,16 +101,81 @@ func (s *Store) StageArtifact(ctx context.Context, a ArtifactStage, files Artifa
 	return nil
 }
 
+// ListArtifactsByRun returns at most 200 records in stable artifact-ID order.
+// An oversized run is rejected rather than silently hidden from the operator.
+func (s *Store) ListArtifactsByRun(ctx context.Context, runID string) ([]Artifact, error) {
+	if !validHex(runID, 32) {
+		return nil, invalid("run_id")
+	}
+	rows, err := s.db.QueryContext(ctx, "SELECT "+artifactColumns+" FROM artifacts WHERE run_id=? ORDER BY id LIMIT 201", runID)
+	if err != nil {
+		return nil, unavailable()
+	}
+	items := make([]Artifact, 0)
+	for rows.Next() {
+		a, err := scanArtifact(rows)
+		if err != nil {
+			rows.Close()
+			return nil, err
+		}
+		items = append(items, a)
+	}
+	rowErr, closeErr := rows.Err(), rows.Close()
+	if rowErr != nil || closeErr != nil {
+		return nil, unavailable()
+	}
+	if len(items) > 200 {
+		return nil, unavailable()
+	}
+	return items, nil
+}
+
+// KnownArtifactFiles returns final-file IDs only for staged records. Finalized
+// bytes belonging to writing or interrupted intents must be quarantined as
+// orphan recovery evidence. Refuse an unbounded catalog rather than silently
+// omitting staged files.
+func (s *Store) KnownArtifactFiles(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT id FROM artifacts WHERE state='staged' ORDER BY id LIMIT 10001")
+	if err != nil {
+		return nil, unavailable()
+	}
+	known := make(map[string]bool)
+	count := 0
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, unavailable()
+		}
+		count++
+		if count > 10000 {
+			rows.Close()
+			return nil, unavailable()
+		}
+		known[id] = true
+		known[archive.ManifestFilename(id)[:32]] = true
+	}
+	rowErr, closeErr := rows.Err(), rows.Close()
+	if rowErr != nil || closeErr != nil {
+		return nil, unavailable()
+	}
+	return known, nil
+}
+
 func (s *Store) GetArtifact(ctx context.Context, id string) (Artifact, error) {
 	if !validHex(id, 32) {
 		return Artifact{}, invalid("artifact_id")
 	}
+	return scanArtifact(s.db.QueryRowContext(ctx, "SELECT "+artifactColumns+" FROM artifacts WHERE id=?", id))
+}
+
+func scanArtifact(row scanner) (Artifact, error) {
 	var a Artifact
 	var from int64
 	var to sql.NullInt64
 	var path, hash, manifest, manifestHash sql.NullString
 	var size, manifestSize sql.NullInt64
-	err := s.db.QueryRowContext(ctx, "SELECT "+artifactColumns+" FROM artifacts WHERE id=?", id).Scan(&a.ID, &a.RunID, &a.SourceID, &a.DatabaseScope, &a.ScopeKind, &a.Engine, &a.ToolVersion, &a.Consistency, &a.KeyID, &from, &to, &a.State, &path, &size, &hash, &manifest, &manifestSize, &manifestHash)
+	err := row.Scan(&a.ID, &a.RunID, &a.SourceID, &a.DatabaseScope, &a.ScopeKind, &a.Engine, &a.ToolVersion, &a.Consistency, &a.KeyID, &from, &to, &a.State, &path, &size, &hash, &manifest, &manifestSize, &manifestHash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Artifact{}, &safeerr.Error{Code: safeerr.NotFound}
 	}
