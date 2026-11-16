@@ -1,6 +1,10 @@
 # Session handoff
 
-**Document status:** M02 partial work locally integrated into `main`; T02-T03 done, T01/T04-T07 blocked on fixture access; release not_started, 2026-11-15.
+**Document status:** M02 completion resumed on `feature/m02-completion`; T02-T03 done, T01/T04-T07 blocked on fixture access; release not_started, 2026-11-16.
+
+## M02 completion resumption - 2026-11-16
+
+The user's attached brief authorizes finishing M02 on disposable staging and switches the remaining plan from inline `executing-plans` to `subagent-driven-development`. The primary checkout remains clean on its older planning branch. Reuse this linked worktree on `feature/m02-completion` from `fc604fc`; fresh native WSL full tests passed. The existing plan ledger retains T02/T03 completion. Strict host-key SSH with available keys to the new disposable VPS returned authentication denied, so T01 remains blocked; the user is configuring key access. No server changes occurred. Do not pass shared credentials to tools, files, logs or subagents. Continue independent local review and plan preparation; T04/T05 require fixture qualification, then T06/T07 follow. No new push, merge or production deployment is authorized.
 
 ## M02 partial integration handoff - 2026-11-15
 

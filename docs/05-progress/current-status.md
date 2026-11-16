@@ -1,6 +1,10 @@
 # Current status
 
-**Document status:** M02 partial work locally integrated into `main`; T02-T03 done with fixture-dependent tasks blocked; release not_started, 2026-11-15.
+**Document status:** M02 completion resumed on an isolated feature branch; T02-T03 done, T01 fixture access blocked; release not_started, 2026-11-16.
+
+## M02 completion resumption - 2026-11-16
+
+The user authorized completing M02 with disposable staging database fixtures and changed the remaining plan's mode to `subagent-driven-development`. The primary `D:/Project/BkpLight` checkout is clean on its older planning branch; the existing linked worktree contains integrated M02 work at `fc604fc` and switched to `feature/m02-completion`. Fresh native WSL `go test ./... -count=1 -timeout 120s` passed all packages before new implementation. SSH with strict known-host checking and available keys reached the new disposable VPS but was denied authentication; no server mutation occurred. The user is configuring SSH-key access. T01 remains blocked and T04-T07 remain gated. New push/merge and production deployment are not authorized by the resume brief.
 
 ## M02 partial integration - 2026-11-15
 

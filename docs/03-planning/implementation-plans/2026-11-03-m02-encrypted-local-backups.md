@@ -1,6 +1,6 @@
 # M02 Encrypted Local Backups Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Task 1 requires safe fixture access; Task 2 can be verified independently with local synthetic data. Do not start source adapters before their compatibility matrix is tested.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development for the remaining tasks, per the user's 2026-11-16 mode change. Steps use checkbox (`- [ ]`) syntax for tracking. Task 1 requires safe fixture access; Tasks 2-3 are complete. Do not start source adapters before their compatibility matrix is tested.
 
 **Goal:** Produce bounded, encrypted local PostgreSQL and standalone MongoDB archives for selected databases while applications continue writing.
 
@@ -10,7 +10,7 @@
 
 **Spec:** [Approved architecture](../../02-architecture/system-overview.md), [database design](../../02-architecture/database-design.md), [security design](../../02-architecture/security-design.md), [M02 milestone](../milestones.md#m02---online-encrypted-database-archives-p0), [PRD](../../01-requirements/PRD.md).
 
-**Document status:** Execution blocked at Task 1; Tasks 2-3 complete and locally integrated into `main` under the user's 2026-11-15 H3 instruction. The user explicitly requested M02 implementation using `using-git-worktrees` and `executing-plans`, satisfying H2 for this M02 scope and mode. The user confirmed a disposable test server with permission to create temporary database containers and data. Password-free SSH was denied; no remote mutation occurred. A credential shared in chat was not used and must be rotated and replaced with private access outside chat. No credentials, host address or customer data belong in this plan.
+**Document status:** Execution blocked at Task 1; Tasks 2-3 complete and locally integrated into `main` under the user's 2026-11-15 H3 instruction. On 2026-11-16 the user authorized an isolated M02 completion branch and changed the remaining plan's mode from `executing-plans` to `subagent-driven-development`. The user authorized a disposable staging fixture with temporary database containers and synthetic data. Password-free SSH to that staging target was denied; the user is configuring SSH-key access. Shared credentials were not used and must be rotated. No credentials, host address or customer data belong in this plan. The new brief authorizes local M02 task commits and staging fixture work, but no new push or merge.
 
 ## Global constraints and entry gates
 
@@ -21,7 +21,7 @@
 - The existing `process.Runner` requires canonical allowlisted executable paths, a complete explicit environment and a cancellation-aware stdout writer. Keep credentials out of arguments, logs, events, manifests and errors.
 - Keep source/database locks and global heavy-work ownership until the producer exits and is reaped. A failed database must not erase a sibling's completed artifact.
 - Before source-adapter execution: record tested PostgreSQL/MongoDB server and tool versions, image digests, architecture, fixture network, resource budget and least-privilege accounts. The age library pin is v1.3.2, selected from the [official release](https://github.com/FiloSottile/age/releases/tag/v1.3.2) and verified with `go mod verify`. Production versions/sizes remain TODO and are not inferred from disposable fixtures.
-- The existing linked worktree on `feature/m02-backup-plan` is the isolated workspace; the native WSL baseline passed. H2 covers local M02 execution using `executing-plans`, not push, merge or deployment.
+- The existing linked worktree is reused on `feature/m02-completion` from integrated `main`; the native WSL baseline passed. H2 covers local M02 execution using `subagent-driven-development`, not push, merge or deployment.
 
 ## Review focus
 
@@ -137,9 +137,9 @@
 ## Current blockers and approval
 
 1. **Private access:** rotate the chat-disclosed password and configure a private SSH key outside chat before using the disposable server. A password-free SSH probe was denied; no remote mutation occurred. The disclosed password was not used.
-2. **Compatibility:** record actual production source versions/sizes separately from disposable fixture versions. Select and verify exact native tool, age library and image pins before H2.
+2. **Compatibility:** record actual production source versions/sizes separately from disposable fixture versions. Select and verify exact native tool and image pins before source-adapter implementation; age v1.3.2 is already pinned and module-verified.
 3. **Contract decisions:** resolve the M02 local-staged run state and artifact manifest schema in a reviewed H2 revision; keep later M03 remote commit semantics separate.
-4. **H2 scope:** the user's explicit M02 implementation request selected the executing-plans mode. Material changes outside approved architecture still reopen the affected approval; H3 integration and H4 deployment remain separate.
+4. **H2 scope:** the user's 2026-11-16 resume brief switched the remaining M02 tasks to `subagent-driven-development`. Material changes outside approved architecture still reopen the affected approval; a new H3 integration and H4 deployment remain separate.
 
 ## Related documentation
 

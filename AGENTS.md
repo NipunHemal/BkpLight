@@ -1,12 +1,14 @@
 # Agent instructions
 
-**Document status:** Active; M02 partial work locally merged into `main` under H3 on 2026-11-15; T02-T03 done, T01 fixture access blocked; release not_started.
+**Document status:** Active; M02 completion authorized in an isolated feature branch under subagent-driven development on 2026-11-16; T02-T03 done, T01 fixture access blocked; release not_started.
 
 ## Purpose
 
 Guide agents through verified project context, scoped work and evidence-based completion. Documentation templates and conversational proposals are not approved requirements or architecture.
 
 ## Current authorization and approval gates
+
+- Latest disposition (2026-11-16): the user supplied a resume brief authorizing completion of M02 with disposable staging fixtures and changed the recorded M02 execution mode from `executing-plans` to `subagent-driven-development`. This is scoped H2 for the remaining M02 plan, including local task commits and fixture setup after verified SSH-key access. Use a fresh implementer and independent reviewer per remaining task. The linked worktree is on `feature/m02-completion` from integrated `main` at `fc604fc`; the native WSL baseline passed. SSH-key login to the new disposable VPS is currently denied; the user is configuring key access. No new push or merge is authorized by this brief; H4 production deployment remains unapproved. See [current status](docs/05-progress/current-status.md).
 
 - Latest disposition (2026-11-15): the user explicitly requested adding `origin` at `https://github.com/NipunHemal/BkpLight.git`, pushing the feature branch and merging the latest changes to `main`. This grants H3 for the local M02 fast-forward and publication of those refs, despite M02 remaining incomplete. `main` fast-forwarded from `924b123` to `3f688b3`; the native WSL full suite passed before integration. This authorization does not mark M02 complete or approve production deployment. See [current status](docs/05-progress/current-status.md) for publication evidence and remaining tasks.
 
