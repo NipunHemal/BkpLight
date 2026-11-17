@@ -42,7 +42,7 @@
 | T06a4 Accepted request replay lookup | done `08ca645` | T06a2 | resolve original run before current job eligibility; preserve request-ID namespace |
 | T06c Encrypted backup worker | done `22e71b8` | T06a-T06b-T06a2-T06a3-T06a4 | backup service and tests; bounded producer version preflight |
 | T06d Daemon lifecycle and recovery | done `3ddeac4` | T06c | app code/tests |
-| T06e Unix API, client and CLI | ready | T06d | control/CLI code/tests, API docs |
+| T06e Unix API, client and CLI | done `7695307` | T06d | control/CLI code/tests, API docs |
 
 ### Task T06a: State contract and per-run artifacts
 

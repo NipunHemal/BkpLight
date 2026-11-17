@@ -1,6 +1,10 @@
 # Session handoff
 
-**Document status:** M02 on `feature/m02-completion`; T01-T05 done, T06 in progress, T07 pending; release not_started, 2026-11-17.
+**Document status:** M02 on `feature/m02-completion`; T01-T06 done, T07 acceptance ready; release not_started, 2026-11-17.
+
+## M02 T07 acceptance handoff - 2026-11-17
+
+T06e final local control commit `7695307` passed independent review/fix/re-review and fresh controller native WSL full Go suite, control/CLI/app race tests, vet and build. The [T06 task plan](../03-planning/implementation-plans/2026-11-16-m02-t06-manual-orchestration.md) records each prerequisite commit. T07 is next: run the BkpLight CLI and daemon against the disposable private-network PostgreSQL/MongoDB fixture; decrypt BkpLight-produced archives with the private fixture identity and inspect native formats; exercise bounded faults and record exact evidence. The [M02 plan](../03-planning/implementation-plans/2026-11-03-m02-encrypted-local-backups.md#task-7-integrated-acceptance-review-and-verification) explicitly assigns isolated restore verification to M04. No off-host upload, new push, merge or production deployment is authorized. Do not use credentials disclosed in chat.
 
 ## M02 T06 handoff - 2026-11-17
 

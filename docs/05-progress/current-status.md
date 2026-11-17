@@ -1,6 +1,10 @@
 # Current status
 
-**Document status:** M02 on `feature/m02-completion`; T01-T05 done, T06 in progress, T07 pending; release not_started, 2026-11-17.
+**Document status:** M02 on `feature/m02-completion`; T01-T06 done, T07 acceptance ready; release not_started, 2026-11-17.
+
+## M02 T06 local control complete - 2026-11-17
+
+T06e Unix API/client/CLI is committed locally as `7695307` after RED/GREEN strict JSON regression, independent review/fix/re-review, and controller native WSL full Go suite, control/CLI/app race tests, vet and build. T06a-T06e are done, including daemon recovery `3ddeac4`. T07 now owns real BkpLight-produced encrypted archive and fault/resource acceptance on the user-authorized disposable fixture. The local-only `staged` result does not claim off-host durability or restore verification. No new push, merge, cloud upload or production deployment is authorized.
 
 ## M02 T06 execution - 2026-11-17
 
