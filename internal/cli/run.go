@@ -44,7 +44,13 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) int {
 		return 0
 	case "health", "jobs", "history", "operation":
 		return runControl(ctx, args, out, errOut)
-	case "backup", "upload", "verify", "restore", "retention", "notification", "notifications", "source", "destination", "deliveries", "catalog":
+	case "backup":
+		if len(args) >= 2 && args[1] == "run" && len(args) >= 4 {
+			return runControl(ctx, args, out, errOut)
+		}
+		fmt.Fprintln(errOut, (&safeerr.Error{Code: safeerr.NotImplemented}).Error())
+		return 4
+	case "upload", "verify", "restore", "retention", "notification", "notifications", "source", "destination", "deliveries", "catalog":
 		fmt.Fprintln(errOut, (&safeerr.Error{Code: safeerr.NotImplemented}).Error())
 		return 4
 	case "config":
@@ -138,6 +144,9 @@ func runControl(ctx context.Context, args []string, out, errOut io.Writer) int {
 		case "show":
 			path = "/v1/runs/"
 			positionals = 1
+		case "artifacts":
+			path = "/v1/runs/"
+			positionals = 1
 		default:
 			return invalid()
 		}
@@ -150,17 +159,25 @@ func runControl(ctx context.Context, args []string, out, errOut io.Writer) int {
 		method = "POST"
 		path = "/v1/runs/"
 		positionals = 1
+	case "backup":
+		if len(rest) == 0 || rest[0] != "run" {
+			return invalid()
+		}
+		rest = rest[1:]
+		method = "POST"
+		path = "/v1/runs"
+		positionals = 2
 	}
 	flags := flag.NewFlagSet("control", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	socket := flags.String("socket", "/run/bkplight/control.sock", "local Unix socket")
 	var limit *int
 	var after, requestID *string
-	if path == "/v1/runs" {
+	if path == "/v1/runs" && method == "GET" {
 		limit = flags.Int("limit", 50, "history page limit")
 		after = flags.String("after", "", "history cursor")
 	}
-	if method == "POST" {
+	if method == "POST" && args[0] == "operation" {
 		requestID = flags.String("request-id", "", "idempotency request ID")
 	}
 	// The documented RUN positional precedes --socket/--request-id. flag.Parse
@@ -198,7 +215,20 @@ func runControl(ctx context.Context, args []string, out, errOut io.Writer) int {
 		path += id
 		if method == "POST" {
 			path += "/cancel"
+		} else if args[0] == "history" && args[1] == "artifacts" {
+			path += "/artifacts"
 		}
+	}
+	var body []byte
+	if args[0] == "backup" {
+		jobID, reqID := flags.Arg(0), flags.Arg(1)
+		if !regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`).MatchString(jobID) || !regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`).MatchString(reqID) {
+			return invalid()
+		}
+		body, _ = json.Marshal(struct {
+			JobID     string `json:"job_id"`
+			RequestID string `json:"request_id"`
+		}{jobID, reqID})
 	}
 	if limit != nil {
 		if *limit < 1 || *limit > 200 {
@@ -210,7 +240,6 @@ func runControl(ctx context.Context, args []string, out, errOut io.Writer) int {
 		}
 		path += "?" + q.Encode()
 	}
-	var body []byte
 	if requestID != nil {
 		if !regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`).MatchString(*requestID) {
 			return invalid()

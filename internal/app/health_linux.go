@@ -13,6 +13,7 @@ import (
 
 type backupRuntime interface {
 	Fault() error
+	Start(context.Context, string, string) (state.Run, error)
 	Cancel(context.Context, string, string) (state.Run, error)
 }
 
@@ -28,6 +29,15 @@ type backend struct {
 }
 
 func (b *backend) Jobs(ctx context.Context) ([]state.JobRevision, error) { return b.store.Jobs(ctx) }
+func (b *backend) Start(ctx context.Context, jobID, requestID string) (state.Run, error) {
+	if !b.Health(ctx).Ready || b.backup == nil {
+		return state.Run{}, unavailable()
+	}
+	return b.backup.Start(ctx, jobID, requestID)
+}
+func (b *backend) Artifacts(ctx context.Context, id string) ([]state.Artifact, error) {
+	return b.store.ListArtifactsByRun(ctx, id)
+}
 func (b *backend) GetRun(ctx context.Context, id string) (state.Run, error) {
 	return b.store.GetRun(ctx, id)
 }

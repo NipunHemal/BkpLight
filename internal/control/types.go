@@ -33,8 +33,10 @@ type Health struct {
 
 type Backend interface {
 	Jobs(context.Context) ([]state.JobRevision, error)
+	Start(context.Context, string, string) (state.Run, error)
 	GetRun(context.Context, string) (state.Run, error)
 	ListRuns(context.Context, int, string) (state.Page, error)
+	Artifacts(context.Context, string) ([]state.Artifact, error)
 	Cancel(context.Context, string, string) (state.Run, error)
 	Health(context.Context) Health
 }
@@ -55,6 +57,18 @@ type RunView struct {
 type RunPage struct {
 	Items []RunView `json:"items"`
 	Next  string    `json:"next"`
+}
+
+// ArtifactView omits disk locations, hashes, key IDs and producer diagnostics.
+type ArtifactView struct {
+	ID             string `json:"id"`
+	SourceID       string `json:"source_id"`
+	DatabaseScope  string `json:"database_scope"`
+	ScopeKind      string `json:"scope_kind"`
+	Engine         string `json:"engine"`
+	Consistency    string `json:"consistency"`
+	State          string `json:"state"`
+	CiphertextSize int64  `json:"ciphertext_size"`
 }
 type wireError struct {
 	Code      safeerr.Code `json:"code"`

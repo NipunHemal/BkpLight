@@ -84,6 +84,12 @@ func (c *Client) Do(ctx context.Context, method, path string, body []byte) ([]by
 	if e.Status != "ok" || e.Error != nil || len(e.Data) == 0 {
 		return nil, internal()
 	}
+	if method == http.MethodPost && u.Path == "/v1/runs" {
+		_, requestID, err := decodeStart(bytes.NewReader(body))
+		if err != nil || e.RequestID != requestID || e.OperationID == "" {
+			return nil, internal()
+		}
+	}
 	// Decode the route's closed safe view and re-encode it. Neither arbitrary
 	// response fields nor raw diagnostic text reach CLI output.
 	data, err := clientData(method, u.Path, e.Data)
@@ -91,6 +97,12 @@ func (c *Client) Do(ctx context.Context, method, path string, body []byte) ([]by
 		return nil, internal()
 	}
 	e.Data = data
+	if method == http.MethodPost && u.Path == "/v1/runs" {
+		var run RunView
+		if json.Unmarshal(data, &run) != nil || run.ID != e.OperationID {
+			return nil, internal()
+		}
+	}
 	if u.Path == "/v1/health" && method == http.MethodGet {
 		var h Health
 		_ = json.Unmarshal(data, &h)
@@ -116,7 +128,7 @@ func clientData(method, path string, raw []byte) (json.RawMessage, error) {
 	switch {
 	case method == http.MethodGet && path == "/v1/health":
 		var h Health
-		if strictJSON(raw, &h) != nil || h.Scope != "foundation" || h.Scheduler != "not_implemented" || h.BackupEngine != "not_implemented" {
+		if strictJSON(raw, &h) != nil || h.Scope != "foundation" || h.Scheduler != "not_implemented" || (h.BackupEngine != "not_implemented" && h.BackupEngine != "ready" && h.BackupEngine != "unavailable") {
 			return nil, internal()
 		}
 		value = safeHealth(h)
@@ -142,9 +154,27 @@ func clientData(method, path string, raw []byte) (json.RawMessage, error) {
 			}
 		}
 		value = page
-	case strings.HasPrefix(path, "/v1/runs/"):
+	case method == http.MethodGet && strings.HasPrefix(path, "/v1/runs/") && strings.HasSuffix(path, "/artifacts"):
+		id := strings.TrimSuffix(strings.TrimPrefix(path, "/v1/runs/"), "/artifacts")
+		if !runIDPattern.MatchString(id) {
+			return nil, internal()
+		}
+		var items []ArtifactView
+		if strictJSON(raw, &items) != nil || items == nil || len(items) > 200 {
+			return nil, internal()
+		}
+		for _, item := range items {
+			if !validArtifactView(item) {
+				return nil, internal()
+			}
+		}
+		value = items
+	case method == http.MethodGet && strings.HasPrefix(path, "/v1/runs/") || method == http.MethodPost && strings.HasPrefix(path, "/v1/runs/") || method == http.MethodPost && path == "/v1/runs":
 		var r RunView
 		if strictJSON(raw, &r) != nil || !validRunView(r) {
+			return nil, internal()
+		}
+		if method == http.MethodGet && path != "/v1/runs/"+r.ID || method == http.MethodPost && path != "/v1/runs" && path != "/v1/runs/"+r.ID+"/cancel" {
 			return nil, internal()
 		}
 		value = r
@@ -158,7 +188,7 @@ func validRunView(r RunView) bool {
 		return false
 	}
 	switch r.State {
-	case "queued", "preflight", "dumping", "delivering", "succeeded", "degraded", "failed", "cancelled", "interrupted":
+	case "queued", "preflight", "dumping", "delivering", "staged", "succeeded", "degraded", "failed", "cancelled", "interrupted":
 	default:
 		return false
 	}
@@ -166,4 +196,19 @@ func validRunView(r RunView) bool {
 		return false
 	}
 	return true
+}
+func validArtifactView(a ArtifactView) bool {
+	if !runIDPattern.MatchString(a.ID) || !labelPattern.MatchString(a.SourceID) || len(a.DatabaseScope) == 0 || len(a.DatabaseScope) > 256 || pathControlPattern.MatchString(a.DatabaseScope) || strings.ContainsAny(a.DatabaseScope, "/\\") || a.CiphertextSize < 0 {
+		return false
+	}
+	if a.ScopeKind != "database" && a.ScopeKind != "globals" {
+		return false
+	}
+	if a.Engine != "postgres" && a.Engine != "mongo" {
+		return false
+	}
+	if a.State != "writing" && a.State != "staged" && a.State != "failed" && a.State != "interrupted" {
+		return false
+	}
+	return a.Consistency == "postgres_per_database" || a.Consistency == "mongo_live_not_guaranteed"
 }

@@ -23,6 +23,9 @@ type acceptedReceipt struct{}
 func (acceptedReceipt) Verify(string, int64, string) error { return nil }
 
 func (f backupFaultFixture) Fault() error { return f.err }
+func (f backupFaultFixture) Start(context.Context, string, string) (state.Run, error) {
+	return state.Run{}, f.err
+}
 func (f backupFaultFixture) Cancel(context.Context, string, string) (state.Run, error) {
 	return state.Run{}, nil
 }

@@ -1,6 +1,14 @@
 # API and interface design
 
-**Document status:** Architecture v0.1 approved under H1 on 2026-10-24; no implementation.
+**Document status:** Architecture v0.1 approved under H1 on 2026-10-24; foundation and M02 local control subset implemented.
+
+## M02 implemented local control subset
+
+The daemon exposes HTTP/JSON only over its private Unix socket; it does not publish a TCP listener. `POST /v1/runs` accepts exactly `{"job_id":"<configured-id>","request_id":"<idempotency-id>"}` with no additional or duplicate fields. `job_id` is a configured label; `request_id` is 1–128 ASCII letters, digits, underscores or hyphens. The accepted run is durably queued before the response. Repeating the same request ID and job returns the original run; using that request ID for a different job conflicts. Unknown or disabled jobs return not found. The call and response are bounded by the existing local control size and deadline limits.
+
+`GET /v1/runs`, `GET /v1/runs/{id}`, and `POST /v1/runs/{id}/cancel` retain the foundation contract and accept terminal `staged` in run history. `staged` means encrypted artifacts committed locally; it does not mean remote delivery or restore verification. `GET /v1/runs/{id}/artifacts` returns up to 200 records with artifact ID, source ID, database scope, scope kind, engine, consistency, state and ciphertext size. It omits local paths, manifests, key IDs, secret references and raw producer diagnostics. `bkplight backup run <job-id> <request-id>` submits the local request; `bkplight history artifacts <run-id>` reads its artifact statuses. Cancellation reaches the active worker and waits for process reaping.
+
+Health retains `scope: foundation`; `backup_engine` reports `ready` when the local worker is ready, `unavailable` on a worker fault, and `not_implemented` without a worker. Scheduler remains `not_implemented`. Remote upload, restore, verification and other future mutation endpoints remain unsupported.
 
 ## Approval record
 

@@ -120,3 +120,43 @@ func TestClientRejectsNonLocalPaths(t *testing.T) {
 		}
 	}
 }
+func TestClientAcceptsStagedAndSanitizesArtifacts(t *testing.T) {
+	id := "0123456789abcdef0123456789abcdef"
+	path := maliciousSocket(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/runs/" + id:
+			w.Write([]byte(`{"request_id":"","status":"ok","data":{"id":"` + id + `","state":"staged","version":3,"started_at":"2026-11-17T00:00:00Z","error_code":""}}`))
+		case "/v1/runs/" + id + "/artifacts":
+			w.Write([]byte(`{"request_id":"","status":"ok","data":[{"id":"` + id + `","source_id":"primary","database_scope":"billing","scope_kind":"database","engine":"postgres","consistency":"postgres_per_database","state":"staged","ciphertext_size":123}]}`))
+		}
+	})
+	for _, route := range []string{"/v1/runs/" + id, "/v1/runs/" + id + "/artifacts"} {
+		raw, err := NewClient(path).Do(context.Background(), "GET", route, nil)
+		if err != nil || !strings.Contains(string(raw), "staged") {
+			t.Fatalf("staged response rejected: %v", err)
+		}
+	}
+}
+func TestClientRejectsMaliciousArtifactResponse(t *testing.T) {
+	id := "0123456789abcdef0123456789abcdef"
+	for _, data := range []string{`[{"id":"` + id + `","source_id":"primary","database_scope":"billing","scope_kind":"database","engine":"postgres","consistency":"postgres_per_database","state":"staged","ciphertext_size":123,"relative_path":"synthetic-private"}]`, `[{"id":"` + id + `","source_id":"primary","database_scope":"../secret","scope_kind":"database","engine":"postgres","consistency":"postgres_per_database","state":"staged","ciphertext_size":123}]`} {
+		path := maliciousSocket(t, func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte(`{"request_id":"","status":"ok","data":` + data + `}`))
+		})
+		raw, err := NewClient(path).Do(context.Background(), "GET", "/v1/runs/"+id+"/artifacts", nil)
+		if err == nil || len(raw) != 0 {
+			t.Fatal("malicious artifact response accepted")
+		}
+	}
+}
+func TestClientRejectsMismatchedStartResponse(t *testing.T) {
+	id := "0123456789abcdef0123456789abcdef"
+	other := "ffffffffffffffffffffffffffffffff"
+	path := maliciousSocket(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"request_id":"manual-one","operation_id":"` + other + `","status":"ok","data":{"id":"` + id + `","state":"queued","version":1,"started_at":"2026-11-17T00:00:00Z","error_code":""}}`))
+	})
+	raw, err := NewClient(path).Do(context.Background(), "POST", "/v1/runs", []byte(`{"job_id":"nightly","request_id":"manual-one"}`))
+	if err == nil || len(raw) != 0 {
+		t.Fatal("mismatched operation accepted")
+	}
+}

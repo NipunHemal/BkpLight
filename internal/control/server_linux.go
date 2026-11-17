@@ -177,6 +177,30 @@ func decodeCancel(r io.Reader) (string, error) {
 	}
 	return requestID, nil
 }
+func decodeStart(r io.Reader) (string, string, error) {
+	raw, err := io.ReadAll(io.LimitReader(r, maxBody+1))
+	if err != nil || len(raw) > maxBody {
+		return "", "", invalid()
+	}
+	var keys map[string]json.RawMessage
+	if strictJSON(raw, &keys) != nil || len(keys) != 2 {
+		return "", "", invalid()
+	}
+	if _, ok := keys["job_id"]; !ok {
+		return "", "", invalid()
+	}
+	if _, ok := keys["request_id"]; !ok {
+		return "", "", invalid()
+	}
+	var body struct {
+		JobID     string `json:"job_id"`
+		RequestID string `json:"request_id"`
+	}
+	if strictJSON(raw, &body) != nil || !labelPattern.MatchString(body.JobID) || !requestIDPattern.MatchString(body.RequestID) {
+		return "", "", invalid()
+	}
+	return body.JobID, body.RequestID, nil
+}
 
 func newHandler(b Backend) http.Handler {
 	slots := make(chan struct{}, 32)
@@ -229,7 +253,26 @@ func handle(w http.ResponseWriter, r *http.Request, b Backend) {
 		return
 	}
 	if r.URL.Path == "/v1/runs" && r.Method == http.MethodPost {
-		writeError(w, "", &safeerr.Error{Code: safeerr.NotImplemented})
+		if len(query) != 0 {
+			writeError(w, "", invalid())
+			return
+		}
+		jobID, requestID, err := decodeStart(r.Body)
+		if err != nil {
+			writeError(w, "", err)
+			return
+		}
+		run, err := b.Start(r.Context(), jobID, requestID)
+		if err != nil {
+			writeError(w, requestID, err)
+			return
+		}
+		view, err := safeRun(run)
+		if err != nil {
+			writeError(w, requestID, err)
+			return
+		}
+		writeData(w, 200, requestID, run.ID, view)
 		return
 	}
 	if r.Method == http.MethodGet {
@@ -295,6 +338,37 @@ func handle(w http.ResponseWriter, r *http.Request, b Backend) {
 			return
 		}
 		id := strings.TrimPrefix(r.URL.Path, "/v1/runs/")
+		if strings.HasPrefix(r.URL.Path, "/v1/runs/") && strings.HasSuffix(id, "/artifacts") {
+			id = strings.TrimSuffix(id, "/artifacts")
+			if !runIDPattern.MatchString(id) {
+				writeError(w, "", invalid())
+				return
+			}
+			if _, err := b.GetRun(r.Context(), id); err != nil {
+				writeError(w, "", err)
+				return
+			}
+			items, err := b.Artifacts(r.Context(), id)
+			if err != nil {
+				writeError(w, "", err)
+				return
+			}
+			if len(items) > 200 {
+				writeError(w, "", internal())
+				return
+			}
+			views := make([]ArtifactView, 0, len(items))
+			for _, item := range items {
+				view, err := safeArtifact(id, item)
+				if err != nil {
+					writeError(w, "", err)
+					return
+				}
+				views = append(views, view)
+			}
+			writeData(w, 200, "", "", views)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/v1/runs/") && runIDPattern.MatchString(id) {
 			run, err := b.GetRun(r.Context(), id)
 			if err != nil {
@@ -363,7 +437,7 @@ func safeRun(r state.Run) (RunView, error) {
 		return RunView{}, internal()
 	}
 	switch r.State {
-	case "queued", "preflight", "dumping", "delivering", "succeeded", "degraded", "failed", "cancelled", "interrupted":
+	case "queued", "preflight", "dumping", "delivering", "staged", "succeeded", "degraded", "failed", "cancelled", "interrupted":
 	default:
 		return RunView{}, internal()
 	}
@@ -373,6 +447,24 @@ func safeRun(r state.Run) (RunView, error) {
 		code = string(public.Code)
 	}
 	return RunView{ID: r.ID, State: r.State, Version: r.Version, StartedAt: r.StartedAt.UTC(), ErrorCode: code}, nil
+}
+func safeArtifact(runID string, a state.Artifact) (ArtifactView, error) {
+	if a.RunID != runID || !runIDPattern.MatchString(a.ID) || !labelPattern.MatchString(a.SourceID) || len(a.DatabaseScope) == 0 || len(a.DatabaseScope) > 256 || pathControlPattern.MatchString(a.DatabaseScope) || strings.ContainsAny(a.DatabaseScope, "/\\") || a.CiphertextSize < 0 {
+		return ArtifactView{}, internal()
+	}
+	if a.ScopeKind != "database" && a.ScopeKind != "globals" {
+		return ArtifactView{}, internal()
+	}
+	if a.Engine != "postgres" && a.Engine != "mongo" {
+		return ArtifactView{}, internal()
+	}
+	if a.State != "writing" && a.State != "staged" && a.State != "failed" && a.State != "interrupted" {
+		return ArtifactView{}, internal()
+	}
+	if a.Consistency != "postgres_per_database" && a.Consistency != "mongo_live_not_guaranteed" {
+		return ArtifactView{}, internal()
+	}
+	return ArtifactView{ID: a.ID, SourceID: a.SourceID, DatabaseScope: a.DatabaseScope, ScopeKind: a.ScopeKind, Engine: a.Engine, Consistency: a.Consistency, State: a.State, CiphertextSize: a.CiphertextSize}, nil
 }
 func safeHealth(h Health) Health {
 	// Health labels describe components, never arbitrary diagnostic text.
@@ -388,7 +480,7 @@ func safeHealth(h Health) Health {
 	h.State = clean(h.State)
 	h.Logs = clean(h.Logs)
 	h.Scheduler = "not_implemented"
-	h.BackupEngine = "not_implemented"
+	h.BackupEngine = clean(h.BackupEngine)
 	return h
 }
 func writeError(w http.ResponseWriter, requestID string, err error) {

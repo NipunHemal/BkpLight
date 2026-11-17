@@ -331,6 +331,8 @@ func TestCLIControlCommands(t *testing.T) {
 			fmt.Fprint(w, `{"request_id":"","status":"ok","data":{"items":[],"next":""}}`)
 		case "/v1/runs/" + runID:
 			fmt.Fprintf(w, `{"request_id":"","status":"ok","data":{"id":"%s","state":"queued","version":1,"started_at":"2026-10-25T00:00:00Z","error_code":""}}`, runID)
+		case "/v1/runs/" + runID + "/artifacts":
+			fmt.Fprint(w, `{"request_id":"","status":"ok","data":[]}`)
 		case "/v1/runs/" + runID + "/cancel":
 			var body struct {
 				RequestID string `json:"request_id"`
@@ -346,10 +348,44 @@ func TestCLIControlCommands(t *testing.T) {
 	})}
 	go server.Serve(listener)
 	defer server.Close()
-	for _, args := range [][]string{{"health", "--socket", path}, {"jobs", "list", "--socket", path}, {"history", "list", "--limit", "2", "--socket", path}, {"history", "show", runID, "--socket", path}, {"operation", "cancel", runID, "--request-id", "cancel-one", "--socket", path}} {
+	for _, args := range [][]string{{"health", "--socket", path}, {"jobs", "list", "--socket", path}, {"history", "list", "--limit", "2", "--socket", path}, {"history", "show", runID, "--socket", path}, {"history", "artifacts", runID, "--socket", path}, {"operation", "cancel", runID, "--request-id", "cancel-one", "--socket", path}} {
 		var out, errOut bytes.Buffer
 		if code := Run(context.Background(), args, &out, &errOut); code != 0 || !json.Valid(out.Bytes()) || errOut.Len() != 0 {
 			t.Fatalf("control command failed: %v code=%d err=%s", args, code, errOut.String())
+		}
+	}
+}
+func TestCLIBackupRunUsesLocalSocket(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "control.sock")
+	listener, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := "0123456789abcdef0123456789abcdef"
+	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" || r.URL.Path != "/v1/runs" {
+			t.Error("wrong route")
+		}
+		var body struct {
+			JobID     string `json:"job_id"`
+			RequestID string `json:"request_id"`
+		}
+		if json.NewDecoder(r.Body).Decode(&body) != nil || body.JobID != "nightly" || body.RequestID != "manual-one" {
+			t.Error("wrong body")
+		}
+		fmt.Fprintf(w, `{"request_id":"manual-one","operation_id":"%s","status":"ok","data":{"id":"%s","state":"queued","version":1,"started_at":"2026-11-17T00:00:00Z","error_code":""}}`, id, id)
+	})}
+	go server.Serve(listener)
+	defer server.Close()
+	var out, errOut bytes.Buffer
+	if code := Run(context.Background(), []string{"backup", "run", "nightly", "manual-one", "--socket", path}, &out, &errOut); code != 0 || !strings.Contains(out.String(), id) || errOut.Len() != 0 {
+		t.Fatalf("backup run failed: %d %s", code, errOut.String())
+	}
+	for _, args := range [][]string{{"backup", "run", "unsafe/path", "manual-one"}, {"backup", "run", "nightly", "unsafe/path"}} {
+		out.Reset()
+		errOut.Reset()
+		if code := Run(context.Background(), args, &out, &errOut); code != 2 || out.Len() != 0 {
+			t.Fatal("unsafe command accepted")
 		}
 	}
 }

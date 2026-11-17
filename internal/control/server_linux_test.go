@@ -48,6 +48,56 @@ type fakeBackend struct {
 	entered       chan<- struct{}
 	deadline      time.Time
 	ignoreContext bool
+	artifacts     []state.Artifact
+	jobID         string
+}
+
+func (b *fakeBackend) Start(ctx context.Context, jobID, requestID string) (state.Run, error) {
+	if b.entered != nil {
+		b.entered <- struct{}{}
+	}
+	if b.block != nil {
+		select {
+		case <-b.block:
+		case <-ctx.Done():
+			return state.Run{}, ctx.Err()
+		}
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.calls++
+	b.deadline, _ = ctx.Deadline()
+	if b.err != nil {
+		return state.Run{}, b.err
+	}
+	if b.run.RequestID == requestID {
+		if jobID != b.jobID {
+			return state.Run{}, &safeerr.Error{Code: safeerr.Conflict}
+		}
+		return b.run, nil
+	}
+	if jobID != "nightly" {
+		return state.Run{}, &safeerr.Error{Code: safeerr.NotFound}
+	}
+	if b.run.RequestID != "" {
+		return state.Run{}, &safeerr.Error{Code: safeerr.Conflict}
+	}
+	b.mutations++
+	b.jobID = jobID
+	b.run = state.Run{ID: testRunID, RequestID: requestID, State: "queued", Version: 1, StartedAt: time.Now()}
+	return b.run, nil
+}
+func (b *fakeBackend) Artifacts(_ context.Context, id string) ([]state.Artifact, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.calls++
+	if b.err != nil {
+		return nil, b.err
+	}
+	if id != testRunID {
+		return nil, &safeerr.Error{Code: safeerr.NotFound}
+	}
+	return b.artifacts, nil
 }
 
 func (b *fakeBackend) Jobs(ctx context.Context) ([]state.JobRevision, error) {
@@ -182,8 +232,76 @@ func TestCancelRequestReplay(t *testing.T) {
 	}
 }
 
+func TestStartStrictAndReplay(t *testing.T) {
+	b := &fakeBackend{}
+	for _, body := range []string{`{}`, `{"job_id":"nightly"}`, `{"job_id":"nightly","request_id":"one","extra":"x"}`, `{"job_id":"nightly","job_id":"nightly","request_id":"one"}`, `{"JOB_ID":"nightly","request_id":"one"}`, `{"job_id":"nightly","REQUEST_ID":"one"}`, `{"job_id":"nightly","JOB_ID":"nightly","request_id":"one"}`, `{"job_id":"unsafe/path","request_id":"one"}`, `{"job_id":"nightly","request_id":"unsafe/path"}`} {
+		w := request(t, b, "POST", "/v1/runs", body)
+		if w.Code != 400 || b.calls != 0 {
+			t.Fatalf("invalid start reached backend: %d", w.Code)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		w := request(t, b, "POST", "/v1/runs", `{"job_id":"nightly","request_id":"one"}`)
+		if w.Code != 200 || !strings.Contains(w.Body.String(), `"operation_id":"`+testRunID+`"`) {
+			t.Fatalf("start %d: %d %s", i, w.Code, w.Body.String())
+		}
+	}
+	if b.mutations != 1 {
+		t.Fatal("replay started twice")
+	}
+	w := request(t, b, "POST", "/v1/runs", `{"job_id":"other","request_id":"one"}`)
+	if w.Code != 409 || b.mutations != 1 {
+		t.Fatal("changed job replay accepted")
+	}
+	w = request(t, &fakeBackend{}, "POST", "/v1/runs", `{"job_id":"unknown","request_id":"one"}`)
+	if w.Code != 404 {
+		t.Fatal("unknown job accepted")
+	}
+	w = request(t, &fakeBackend{err: &safeerr.Error{Code: safeerr.NotFound}}, "POST", "/v1/runs", `{"job_id":"nightly","request_id":"disabled"}`)
+	if w.Code != 404 {
+		t.Fatal("disabled job accepted")
+	}
+}
+func TestStartHasDeadline(t *testing.T) {
+	b := &fakeBackend{}
+	before := time.Now()
+	w := request(t, b, "POST", "/v1/runs", `{"job_id":"nightly","request_id":"bounded"}`)
+	if w.Code != 200 || b.deadline.IsZero() || b.deadline.Before(before) || b.deadline.After(before.Add(requestTimeout+100*time.Millisecond)) {
+		t.Fatal("start deadline missing")
+	}
+}
+func TestStagedArtifactHistoryIsSafe(t *testing.T) {
+	a := state.Artifact{ArtifactIntent: state.ArtifactIntent{ID: testRunID, RunID: testRunID, SourceID: "primary", DatabaseScope: "billing", ScopeKind: "database", Engine: "postgres", Consistency: "postgres_per_database", KeyID: "synthetic-private"}, State: "staged", RelativePath: "synthetic-private/path", ManifestRef: "synthetic-private/manifest", CiphertextSize: 123}
+	b := &fakeBackend{run: state.Run{ID: testRunID, State: "staged", Version: 4}, artifacts: []state.Artifact{a}}
+	for _, path := range []string{"/v1/runs/" + testRunID, "/v1/runs/" + testRunID + "/artifacts"} {
+		w := request(t, b, "GET", path, "")
+		if w.Code != 200 || strings.Contains(w.Body.String(), "synthetic-private") {
+			t.Fatalf("unsafe history %s %d %s", path, w.Code, w.Body.String())
+		}
+	}
+	w := request(t, b, "GET", "/v1/runs/"+testRunID+"/artifacts?x=1", "")
+	if w.Code != 400 {
+		t.Fatal("artifact query accepted")
+	}
+	a.RunID = "ffffffffffffffffffffffffffffffff"
+	b.artifacts = []state.Artifact{a}
+	w = request(t, b, "GET", "/v1/runs/"+testRunID+"/artifacts", "")
+	if w.Code != 500 || strings.Contains(w.Body.String(), "synthetic-private") {
+		t.Fatal("cross-run artifact exposed")
+	}
+	a.RunID = testRunID
+	b.artifacts = make([]state.Artifact, 201)
+	for i := range b.artifacts {
+		b.artifacts[i] = a
+	}
+	w = request(t, b, "GET", "/v1/runs/"+testRunID+"/artifacts", "")
+	if w.Code != 500 || strings.Contains(w.Body.String(), "synthetic-private") {
+		t.Fatal("oversized artifact history exposed")
+	}
+}
+
 func TestUnsupportedHasNoEffects(t *testing.T) {
-	for _, path := range []string{"/v1/runs", "/v1/backups/run", "/v1/uploads", "/v1/verifications", "/v1/restore-plans", "/v1/restores", "/v1/retention/apply", "/v1/notifications/test", "/v1/checks", "/v1/deliveries/retry", "/v1/catalog/import"} {
+	for _, path := range []string{"/v1/backups/run", "/v1/uploads", "/v1/verifications", "/v1/restore-plans", "/v1/restores", "/v1/retention/apply", "/v1/notifications/test", "/v1/checks", "/v1/deliveries/retry", "/v1/catalog/import"} {
 		b := &fakeBackend{}
 		w := request(t, b, "POST", path, `{"secret":"synthetic-private"}`)
 		if w.Code != 501 || b.calls != 0 || strings.Contains(w.Body.String(), "synthetic-private") {
@@ -274,7 +392,7 @@ func TestSafeViewsAndHealth(t *testing.T) {
 	}
 }
 
-func TestHealthNeverClaimsBackupCapability(t *testing.T) {
+func TestHealthOnlyClaimsKnownBackupCapability(t *testing.T) {
 	b := &fakeBackend{health: Health{Live: true, Ready: true, Scope: "synthetic-private", State: "ok", Logs: "ok", Scheduler: "ready", BackupEngine: "ready"}}
 	w := request(t, b, "GET", "/v1/health", "")
 	if w.Code != 200 || strings.Contains(w.Body.String(), "synthetic-private") {
@@ -283,8 +401,13 @@ func TestHealthNeverClaimsBackupCapability(t *testing.T) {
 	var response struct {
 		Data Health `json:"data"`
 	}
-	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil || response.Data.Scope != "foundation" || response.Data.Scheduler != "not_implemented" || response.Data.BackupEngine != "not_implemented" {
-		t.Fatal("M01 health advertised unsupported capability")
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil || response.Data.Scope != "foundation" || response.Data.Scheduler != "not_implemented" || response.Data.BackupEngine != "ready" {
+		t.Fatal("backup readiness was not passed through safely")
+	}
+	b.health.BackupEngine = "synthetic-private"
+	w = request(t, b, "GET", "/v1/health", "")
+	if strings.Contains(w.Body.String(), "synthetic-private") {
+		t.Fatal("arbitrary backup health leaked")
 	}
 }
 
