@@ -1,4 +1,4 @@
-// Package app composes the local foundation; it starts no backup workers.
+// Package app composes the local service and encrypted backup runtime.
 package app
 
 import (
@@ -14,9 +14,12 @@ import (
 	"syscall"
 	"time"
 
+	"bkplight.local/bkplight/internal/archive"
+	"bkplight.local/bkplight/internal/backup"
 	"bkplight.local/bkplight/internal/config"
 	"bkplight.local/bkplight/internal/control"
 	"bkplight.local/bkplight/internal/observability"
+	"bkplight.local/bkplight/internal/process"
 	"bkplight.local/bkplight/internal/safeerr"
 	"bkplight.local/bkplight/internal/secrets"
 	"bkplight.local/bkplight/internal/state"
@@ -75,6 +78,30 @@ func Serve(parent context.Context, configPath string) (result error) {
 	if _, err = store.Activate(ctx, c); err != nil {
 		return err
 	}
+	needBackupRuntime, err := needsBackupRuntime(ctx, c, store)
+	if err != nil {
+		return err
+	}
+	var backupService *backup.Service
+	if needBackupRuntime {
+		stager, worker, openErr := openBackupRuntime(ctx, c, store)
+		if openErr != nil {
+			return openErr
+		}
+		backupService = worker
+		defer func() {
+			if err := stager.Close(); result == nil {
+				result = err
+			}
+		}()
+		if backupService != nil {
+			defer func() {
+				if err := backupService.Close(context.Background()); result == nil {
+					result = err
+				}
+			}()
+		}
+	}
 	if err = store.ProbeWrite(ctx); err != nil {
 		return err
 	}
@@ -82,6 +109,9 @@ func Serve(parent context.Context, configPath string) (result error) {
 		return err
 	}
 	b := &backend{store: store, logs: logs, lastProbe: time.Now(), stateOK: true}
+	if backupService != nil {
+		b.backup = backupService
+	}
 	b.ready.Store(true)
 	defer b.ready.Store(false)
 	runtime, err := claimRuntimeSocket(c.Service.SocketPath)
@@ -123,6 +153,72 @@ func Serve(parent context.Context, configPath string) (result error) {
 		return closeErr
 	}
 	return logs.Write(observability.Record{Time: time.Now(), Level: "info", MessageCode: "service.stopped"})
+}
+
+func hasLocalBackupJob(c config.Config) bool {
+	for _, job := range c.Jobs {
+		if job.DeliveryMode == "local_only" && (job.Enabled == nil || *job.Enabled) {
+			return true
+		}
+	}
+	return false
+}
+
+func needsBackupRuntime(ctx context.Context, c config.Config, store *state.Store) (bool, error) {
+	if hasLocalBackupJob(c) {
+		return true, nil
+	}
+	if _, err := os.Lstat(c.Service.StagingDir); err == nil {
+		return true, nil
+	} else if !os.IsNotExist(err) {
+		return false, unavailable()
+	}
+	known, err := store.KnownArtifactFiles(ctx)
+	if err != nil {
+		return false, err
+	}
+	return len(known) != 0, nil
+}
+
+// openBackupRuntime reconciles disk and catalog before the service can report
+// local backup readiness. The caller retains both owners through API drain.
+func openBackupRuntime(ctx context.Context, c config.Config, store *state.Store) (_ *archive.Stager, _ *backup.Service, err error) {
+	stager, err := archive.OpenStager(archive.Options{Directory: c.Service.StagingDir, MaxBytes: c.Service.StagingMaxBytes, MinFreeBytes: c.Service.MinFreeBytes})
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() {
+		if err != nil {
+			_ = stager.Close()
+		}
+	}()
+	if err = stager.ReconcilePartials(); err != nil {
+		return nil, nil, err
+	}
+	if err = store.ReconcileArtifacts(ctx, stager); err != nil {
+		return nil, nil, err
+	}
+	known, err := store.KnownArtifactFiles(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err = stager.QuarantineUncataloged(known); err != nil {
+		return nil, nil, err
+	}
+	if !hasLocalBackupJob(c) {
+		return stager, nil, nil
+	}
+	var allowed []string
+	for _, source := range c.Sources {
+		if source.ToolPath != "" {
+			allowed = append(allowed, source.ToolPath)
+		}
+	}
+	worker, err := backup.NewService(c, store, stager, process.Runner{AllowedExecutables: allowed})
+	if err != nil {
+		return nil, nil, err
+	}
+	return stager, worker, nil
 }
 
 func checkSecrets(ctx context.Context, c config.Config) error {

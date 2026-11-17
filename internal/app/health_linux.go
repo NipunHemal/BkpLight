@@ -11,9 +11,15 @@ import (
 	"bkplight.local/bkplight/internal/state"
 )
 
+type backupRuntime interface {
+	Fault() error
+	Cancel(context.Context, string, string) (state.Run, error)
+}
+
 type backend struct {
 	store          *state.Store
 	logs           *observability.Logger
+	backup         backupRuntime
 	ready          atomic.Bool
 	mu             sync.Mutex
 	lastProbe      time.Time
@@ -32,6 +38,9 @@ func (b *backend) Cancel(ctx context.Context, id, requestID string) (state.Run, 
 	if !b.Health(ctx).Ready {
 		return state.Run{}, unavailable()
 	}
+	if b.backup != nil {
+		return b.backup.Cancel(ctx, id, requestID)
+	}
 	return b.store.Cancel(ctx, id, requestID)
 }
 func (b *backend) Health(ctx context.Context) control.Health {
@@ -49,7 +58,14 @@ func (b *backend) Health(ctx context.Context) control.Health {
 	if b.logs.Healthy() && !b.logProbeFailed {
 		h.Logs = "ready"
 	}
-	h.Ready = b.ready.Load() && b.stateOK && h.Logs == "ready"
+	if b.backup != nil {
+		if b.backup.Fault() == nil {
+			h.BackupEngine = "ready"
+		} else {
+			h.BackupEngine = "unavailable"
+		}
+	}
+	h.Ready = b.ready.Load() && b.stateOK && h.Logs == "ready" && h.BackupEngine != "unavailable"
 	return h
 }
 
