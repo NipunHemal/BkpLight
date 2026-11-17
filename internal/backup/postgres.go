@@ -206,6 +206,24 @@ func ExportPostgres(ctx context.Context, runner PostgresRunner, request Postgres
 	}, nil
 }
 
+// PreflightPostgresVersion obtains bounded producer metadata before catalog intent.
+func PreflightPostgresVersion(ctx context.Context, runner PostgresRunner, toolPath, workDir string) (string, error) {
+	if err := trustedTool(toolPath); err != nil {
+		return "", err
+	}
+	if runner == nil || !isCanonicalPath(workDir) {
+		return "", &safeerr.Error{Code: safeerr.Invalid, Field: "postgres.preflight"}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	var output pgVersionWriter
+	result, err := runner.Run(ctx, process.Spec{Executable: toolPath, Args: []string{"--version"}, Env: []string{}, Dir: workDir, Stdout: &output, StderrLimit: 4096, Grace: time.Second})
+	if ctx.Err() != nil || err != nil || result.Cancelled || result.ExitCode != 0 {
+		return "", &safeerr.Error{Code: safeerr.Unavailable, Field: "postgres.version"}
+	}
+	return parsePostgresVersion(output.String())
+}
+
 func validateRequest(runner PostgresRunner, req PostgresRequest) error {
 	if runner == nil {
 		return &safeerr.Error{Code: safeerr.Invalid, Field: "postgres.runner"}

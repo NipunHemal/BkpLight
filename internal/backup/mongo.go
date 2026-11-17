@@ -349,3 +349,21 @@ func ExportMongo(ctx context.Context, runner MongoRunner, req MongoRequest) (Mon
 		PlaintextBytes: validator.totalBytes,
 	}, nil
 }
+
+// PreflightMongoVersion obtains bounded producer metadata before catalog intent.
+func PreflightMongoVersion(ctx context.Context, runner MongoRunner, toolPath, workDir string) (string, error) {
+	if err := trustedTool(toolPath); err != nil {
+		return "", err
+	}
+	if runner == nil || !mongoCanonicalPath(workDir) {
+		return "", mongoError(safeerr.Invalid, "mongo.preflight")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	var output mongoVersionWriter
+	result, err := runner.Run(ctx, process.Spec{Executable: toolPath, Args: []string{"--version"}, Env: []string{}, Dir: workDir, Stdout: &output, StderrLimit: 4096, Grace: time.Second})
+	if ctx.Err() != nil || err != nil || result.Cancelled || result.ExitCode != 0 {
+		return "", mongoError(safeerr.Unavailable, "mongo.version")
+	}
+	return ParseMongoVersion(output.String())
+}
