@@ -308,6 +308,27 @@ func (s *Store) GetRun(ctx context.Context, id string) (Run, error) {
 	return scanRun(s.db.QueryRowContext(ctx, "SELECT "+runColumns+" FROM runs WHERE id=?", id))
 }
 
+// LookupRunRequest resolves an accepted run before a caller checks the current
+// job revision. Cancel command IDs share the namespace and remain conflicts.
+func (s *Store) LookupRunRequest(ctx context.Context, requestID string) (Run, error) {
+	if !requestIDPattern.MatchString(requestID) {
+		return Run{}, invalid("request_id")
+	}
+	r, err := scanRun(s.db.QueryRowContext(ctx, "SELECT "+runColumns+" FROM runs WHERE request_id=?", requestID))
+	if err == nil || safeerr.Public(err).Code != safeerr.NotFound {
+		return r, err
+	}
+	var used int
+	err = s.db.QueryRowContext(ctx, "SELECT 1 FROM run_commands WHERE request_id=?", requestID).Scan(&used)
+	if err == nil {
+		return Run{}, conflict()
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return Run{}, &safeerr.Error{Code: safeerr.NotFound}
+	}
+	return Run{}, unavailable()
+}
+
 type historyCursor struct {
 	Started int64
 	ID      string

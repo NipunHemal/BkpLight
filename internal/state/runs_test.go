@@ -72,6 +72,25 @@ func beginFixture(t *testing.T, s *Store, job string, n int) Run {
 	}
 	return r
 }
+
+func TestLookupRunRequestBeforeCurrentJobEligibility(t *testing.T) {
+	s, job := newFixture(t)
+	run := beginFixture(t, s, job, 240)
+	got, err := s.LookupRunRequest(context.Background(), run.RequestID)
+	if err != nil || got.ID != run.ID {
+		t.Fatalf("lookup original run: %+v %v", got, err)
+	}
+	_, err = s.LookupRunRequest(context.Background(), "missing-request")
+	requireCode(t, err, safeerr.NotFound)
+	_, err = s.LookupRunRequest(context.Background(), "invalid request")
+	requireCode(t, err, safeerr.Invalid)
+	_, err = s.Cancel(context.Background(), run.ID, "cancel-240")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.LookupRunRequest(context.Background(), "cancel-240")
+	requireCode(t, err, safeerr.Conflict)
+}
 func countRows(t *testing.T, s *Store, table string, want int) {
 	t.Helper()
 	var got int
