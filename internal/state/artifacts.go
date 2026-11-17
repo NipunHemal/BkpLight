@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"bkplight.local/bkplight/internal/archive"
@@ -24,7 +25,7 @@ type ArtifactStage struct {
 	CapturedTo                                                      time.Time
 	// Manifest is the trusted in-process value passed to archive.WriteManifest.
 	// T07 verifies its encrypted on-disk plaintext by isolated decryption.
-	Manifest                                                        archive.Manifest
+	Manifest archive.Manifest
 }
 
 type Artifact struct {
@@ -42,7 +43,7 @@ type ArtifactVerifier interface {
 }
 
 func validArtifactIntent(a ArtifactIntent) bool {
-	if !validHex(a.ID, 32) || !validHex(a.RunID, 32) || a.SourceID == "" || len(a.SourceID) > 128 || a.DatabaseScope == "" || len(a.DatabaseScope) > 256 || a.KeyID == "" || len(a.KeyID) > 128 || a.ToolVersion == "" || len(a.ToolVersion) > 128 || a.CapturedFrom.IsZero() {
+	if !validHex(a.ID, 32) || !validHex(a.RunID, 32) || a.SourceID == "" || len(a.SourceID) > 128 || a.DatabaseScope == "" || len(a.DatabaseScope) > 256 || a.KeyID == "" || len(a.KeyID) > 128 || strings.TrimSpace(a.ToolVersion) == "" || len(a.ToolVersion) > 128 || a.CapturedFrom.IsZero() {
 		return false
 	}
 	if a.ScopeKind != "database" && a.ScopeKind != "globals" {
@@ -69,6 +70,26 @@ func (s *Store) BeginArtifact(ctx context.Context, a ArtifactIntent) error {
 	return nil
 }
 
+// FinishArtifact records a failed or interrupted attempt without making any
+// ciphertext eligible. A retry of the same database requires a new run.
+func (s *Store) FinishArtifact(ctx context.Context, id, outcome string) error {
+	if !validHex(id, 32) || (outcome != "failed" && outcome != "interrupted") {
+		return invalid("artifact_outcome")
+	}
+	result, err := s.db.ExecContext(ctx, "UPDATE artifacts SET state=? WHERE id=? AND state='writing'", outcome, id)
+	if err != nil {
+		return unavailable()
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return unavailable()
+	}
+	if n != 1 {
+		return conflict()
+	}
+	return nil
+}
+
 func (s *Store) StageArtifact(ctx context.Context, a ArtifactStage, files ArtifactVerifier) error {
 	if files == nil || !validHex(a.ID, 32) || a.RelativePath != a.ID+".age" || a.CiphertextSize <= 0 || !validHex(a.CiphertextSHA256, 64) || a.ManifestRef != archive.ManifestFilename(a.ID) || a.ManifestSize <= 0 || !validHex(a.ManifestSHA256, 64) || a.CapturedTo.IsZero() {
 		return invalid("artifact_stage")
@@ -84,10 +105,10 @@ func (s *Store) StageArtifact(ctx context.Context, a ArtifactStage, files Artifa
 		return err
 	}
 	m := a.Manifest
-	if m.Version != 1 || m.ArtifactID != intent.ID || m.RunID != intent.RunID || m.SourceID != intent.SourceID || m.DatabaseScope != intent.DatabaseScope || m.ScopeKind != intent.ScopeKind || m.Engine != intent.Engine || m.ToolVersion != intent.ToolVersion || m.Consistency != intent.Consistency || m.KeyID != intent.KeyID || m.CapturedFrom.UnixMicro() != intent.CapturedFrom.UnixMicro() || m.CapturedTo.UnixMicro() != a.CapturedTo.UnixMicro() || m.Archive.RelativePath != a.RelativePath || m.Archive.CiphertextSize != a.CiphertextSize || m.Archive.CiphertextSHA256 != a.CiphertextSHA256 {
+	if strings.EqualFold(strings.TrimSpace(intent.ToolVersion), "unknown") || m.Version != 1 || m.ArtifactID != intent.ID || m.RunID != intent.RunID || m.SourceID != intent.SourceID || m.DatabaseScope != intent.DatabaseScope || m.ScopeKind != intent.ScopeKind || m.Engine != intent.Engine || m.ToolVersion != intent.ToolVersion || m.Consistency != intent.Consistency || m.KeyID != intent.KeyID || m.CapturedFrom.UnixMicro() != intent.CapturedFrom.UnixMicro() || m.CapturedTo.UnixMicro() != a.CapturedTo.UnixMicro() || m.Archive.RelativePath != a.RelativePath || m.Archive.CiphertextSize != a.CiphertextSize || m.Archive.CiphertextSHA256 != a.CiphertextSHA256 {
 		return invalid("artifact_stage")
 	}
-	result, err := s.db.ExecContext(ctx, `UPDATE artifacts SET state='staged',captured_to=?,relative_path=?,ciphertext_size=?,ciphertext_sha256=?,manifest_ref=?,manifest_size=?,manifest_sha256=? WHERE id=? AND state='writing' AND captured_from<=?`, a.CapturedTo.UTC().UnixMicro(), a.RelativePath, a.CiphertextSize, a.CiphertextSHA256, a.ManifestRef, a.ManifestSize, a.ManifestSHA256, a.ID, a.CapturedTo.UTC().UnixMicro())
+	result, err := s.db.ExecContext(ctx, `UPDATE artifacts SET state='staged',captured_to=?,relative_path=?,ciphertext_size=?,ciphertext_sha256=?,manifest_ref=?,manifest_size=?,manifest_sha256=? WHERE id=? AND state='writing' AND captured_from<=? AND EXISTS (SELECT 1 FROM runs WHERE id=artifacts.run_id AND state='dumping')`, a.CapturedTo.UTC().UnixMicro(), a.RelativePath, a.CiphertextSize, a.CiphertextSHA256, a.ManifestRef, a.ManifestSize, a.ManifestSHA256, a.ID, a.CapturedTo.UTC().UnixMicro())
 	if err != nil {
 		return unavailable()
 	}

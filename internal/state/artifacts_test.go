@@ -23,6 +23,136 @@ func fixtureArtifact(runID, id, scopeKind, scope string) ArtifactIntent {
 	}
 }
 
+func dumpingFixture(t *testing.T, s *Store, run Run) Run {
+	t.Helper()
+	for _, next := range []string{"preflight", "dumping"} {
+		var err error
+		run, err = s.Move(context.Background(), Transition{RunID: run.ID, From: run.State, To: next, Version: run.Version})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return run
+}
+
+func fixtureStage(a ArtifactIntent) ArtifactStage {
+	archiveFile := archive.ArtifactFile{RelativePath: a.ID + ".age", CiphertextSize: 42, CiphertextSHA256: strings.Repeat("a", 64)}
+	to := a.CapturedFrom.Add(time.Second)
+	m := archive.Manifest{Version: 1, ArtifactID: a.ID, RunID: a.RunID, SourceID: a.SourceID, DatabaseScope: a.DatabaseScope, ScopeKind: a.ScopeKind, Engine: a.Engine, ToolVersion: a.ToolVersion, Consistency: a.Consistency, KeyID: a.KeyID, CapturedFrom: a.CapturedFrom, CapturedTo: to, Archive: archiveFile}
+	return ArtifactStage{ID: a.ID, RelativePath: archiveFile.RelativePath, CiphertextSize: archiveFile.CiphertextSize, CiphertextSHA256: archiveFile.CiphertextSHA256, ManifestRef: archive.ManifestFilename(a.ID), ManifestSize: 42, ManifestSHA256: strings.Repeat("b", 64), CapturedTo: to, Manifest: m}
+}
+
+func TestFinishArtifactRecordsFailureAndInterruption(t *testing.T) {
+	for _, outcome := range []string{"failed", "interrupted"} {
+		t.Run(outcome, func(t *testing.T) {
+			s, job := newFixture(t)
+			run := beginFixture(t, s, job, 251)
+			intent := fixtureArtifact(run.ID, strings.Repeat("1", 32), "database", "app")
+			if err := s.BeginArtifact(context.Background(), intent); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.FinishArtifact(context.Background(), intent.ID, outcome); err != nil {
+				t.Fatal(err)
+			}
+			got, err := s.GetArtifact(context.Background(), intent.ID)
+			if err != nil || got.State != outcome || got.RelativePath != "" {
+				t.Fatalf("outcome: %+v %v", got, err)
+			}
+			requireCode(t, s.FinishArtifact(context.Background(), intent.ID, outcome), safeerr.Conflict)
+		})
+	}
+}
+
+func TestFinishArtifactRejectsInvalidOutcome(t *testing.T) {
+	s, job := newFixture(t)
+	run := beginFixture(t, s, job, 252)
+	intent := fixtureArtifact(run.ID, strings.Repeat("2", 32), "database", "app")
+	if err := s.BeginArtifact(context.Background(), intent); err != nil {
+		t.Fatal(err)
+	}
+	requireCode(t, s.FinishArtifact(context.Background(), intent.ID, "staged"), safeerr.Invalid)
+	requireCode(t, s.FinishArtifact(context.Background(), "bad", "failed"), safeerr.Invalid)
+}
+
+func TestStageArtifactRequiresDumpingAndKnownVersion(t *testing.T) {
+	s, job := newFixture(t)
+	run := beginFixture(t, s, job, 253)
+	intent := fixtureArtifact(run.ID, strings.Repeat("3", 32), "database", "app")
+	if err := s.BeginArtifact(context.Background(), intent); err != nil {
+		t.Fatal(err)
+	}
+	stage := fixtureStage(intent)
+	requireCode(t, s.StageArtifact(context.Background(), stage, receiptVerifier{}), safeerr.Conflict)
+	run = dumpingFixture(t, s, run)
+	_, err := s.Cancel(context.Background(), run.ID, "cancel-stage-253")
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireCode(t, s.StageArtifact(context.Background(), stage, receiptVerifier{}), safeerr.Conflict)
+	unknown := fixtureArtifact(run.ID, strings.Repeat("4", 32), "database", "unknown")
+	unknown.ToolVersion = "unknown"
+	if err := s.BeginArtifact(context.Background(), unknown); err != nil {
+		t.Fatal(err)
+	}
+	requireCode(t, s.StageArtifact(context.Background(), fixtureStage(unknown), receiptVerifier{}), safeerr.Invalid)
+}
+
+func TestArtifactVersionSentinelCannotBeStaged(t *testing.T) {
+	for i, version := range []string{" Unknown ", "UNKNOWN", "  "} {
+		t.Run(fmt.Sprintf("variant-%d", i), func(t *testing.T) {
+			s, job := newFixture(t)
+			run := dumpingFixture(t, s, beginFixture(t, s, job, 320+i))
+			intent := fixtureArtifact(run.ID, fmt.Sprintf("%032x", 320+i), "database", "app")
+			intent.ToolVersion = version
+			err := s.BeginArtifact(context.Background(), intent)
+			if strings.TrimSpace(version) == "" {
+				requireCode(t, err, safeerr.Invalid)
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			requireCode(t, s.StageArtifact(context.Background(), fixtureStage(intent), receiptVerifier{}), safeerr.Invalid)
+		})
+	}
+}
+
+func TestCancelAndStageArtifactRaceHasNoLateStage(t *testing.T) {
+	for i := 0; i < 8; i++ {
+		s, job := newFixture(t)
+		run := dumpingFixture(t, s, beginFixture(t, s, job, 270+i))
+		intent := fixtureArtifact(run.ID, fmt.Sprintf("%032x", 300+i), "database", "app")
+		if err := s.BeginArtifact(context.Background(), intent); err != nil {
+			t.Fatal(err)
+		}
+		stage := fixtureStage(intent)
+		start := make(chan struct{})
+		stageDone := make(chan error, 1)
+		cancelDone := make(chan error, 1)
+		go func() { <-start; stageDone <- s.StageArtifact(context.Background(), stage, receiptVerifier{}) }()
+		go func() {
+			<-start
+			_, err := s.Cancel(context.Background(), run.ID, fmt.Sprintf("cancel-race-%d", i))
+			cancelDone <- err
+		}()
+		close(start)
+		stageErr, cancelErr := <-stageDone, <-cancelDone
+		if cancelErr != nil {
+			t.Fatalf("cancel: %v", cancelErr)
+		}
+		if stageErr != nil && safeerr.Public(stageErr).Code != safeerr.Conflict {
+			t.Fatalf("stage: %v", stageErr)
+		}
+		artifact, err := s.GetArtifact(context.Background(), intent.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if stageErr == nil && artifact.State != "staged" || stageErr != nil && artifact.State != "writing" {
+			t.Fatalf("race outcome: stage=%v artifact=%s", stageErr, artifact.State)
+		}
+	}
+}
+
 func TestArtifactIntentAndStageRequireManifest(t *testing.T) {
 	testArtifactStage(t, "")
 }
@@ -41,6 +171,7 @@ func testArtifactStage(t *testing.T, wrongReceipt string) {
 	t.Helper()
 	s, job := newFixture(t)
 	run := beginFixture(t, s, job, 101)
+	run = dumpingFixture(t, s, run)
 	intent := fixtureArtifact(run.ID, strings.Repeat("a", 32), "database", "app")
 	if err := s.BeginArtifact(context.Background(), intent); err != nil {
 		t.Fatal(err)
