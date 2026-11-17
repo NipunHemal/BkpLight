@@ -1,6 +1,10 @@
 # Session handoff
 
-**Document status:** M02 on `feature/m02-completion`; T01-T05 done, T06-T07 pending; release not_started, 2026-11-16.
+**Document status:** M02 on `feature/m02-completion`; T01-T05 done, T06 in progress, T07 pending; release not_started, 2026-11-17.
+
+## M02 T06 handoff - 2026-11-17
+
+The approved [T06 plan](../03-planning/implementation-plans/2026-11-16-m02-t06-manual-orchestration.md) is active under existing H2. State/config prerequisites T06a `6b16e7d`, T06b `3221517`, T06a2 `f69b41c`, T06a3 `07d7bb2` and accepted-request replay lookup T06a4 `08ca645` are local task commits. T06a3 and T06a4 had independent state review and fresh native WSL state/race/full suite, vet and build evidence. The uncommitted T06c worker files are under a focused review-fix loop: failed artifact finalization, capacity response consistency and terminal persistence failure reporting. Keep the worker files and the uncommitted plan edits; do not broadly stage them. Next: close and independently re-review T06c, then T06d/E, then real disposable-fixture T07. The sections below preserve historical context, including earlier blockers and pending decisions now resolved. No new push, merge, cloud upload or production deployment is authorized.
 
 ## M02 T04/T05 producer handoff - 2026-11-16
 

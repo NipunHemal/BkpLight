@@ -35,9 +35,12 @@
 
 | Task | State | Depends on | Commit scope |
 |---|---|---|---|
-| T06a State contract and per-run artifacts | ready | ADR-002 | state migration, store code/tests |
-| T06b Local-only source configuration | backlog | T06a | config code/tests and YAML example |
-| T06c Encrypted backup worker | backlog | T06a-T06b | backup service and tests; producer changes only if version preflight requires them |
+| T06a State contract and per-run artifacts | done `6b16e7d` | ADR-002 | state migration, store code/tests |
+| T06b Local-only source configuration | done `3221517` | T06a | config code/tests and YAML example |
+| T06a2 Durable active cancellation | done `f69b41c` | T06a | state Cancel from preflight/dumping with idempotent command replay |
+| T06a3 Truthful artifact outcomes | done `07d7bb2` | T06a-T06a2 | guard staged commit against cancelled run; finish failed/interrupted attempts |
+| T06a4 Accepted request replay lookup | done `08ca645` | T06a2 | resolve original run before current job eligibility; preserve request-ID namespace |
+| T06c Encrypted backup worker | in_review; blocking findings | T06a-T06b-T06a2-T06a3-T06a4 | backup service and tests; producer changes only if version preflight requires them |
 | T06d Daemon lifecycle and recovery | backlog | T06c | app code/tests |
 | T06e Unix API, client and CLI | backlog | T06d | control/CLI code/tests, API docs |
 
@@ -58,10 +61,40 @@
 
 **Interfaces:** Add nonsecret `sources.<id>.username`, MongoDB `auth_database`, and a canonical absolute trusted `tool_path` for the selected engine. Service `state_dir` is the process work directory. Add `jobs.<id>.delivery_mode: local_only`; allow zero destinations only in that mode. A remote-mode enabled job still requires a required destination; M02 rejects manual execution of it. PostgreSQL globals and TLS are visibly unsupported at execution, never ignored. Do not put credential contents in the config revision.
 
+Preserve decode/validation of existing remote-mode configurations that lack the new source fields. Require username, tool path and MongoDB auth database for sources referenced by enabled `local_only` jobs; unrelated or future remote-mode source fields may remain absent until their execution milestone. `SecretRefs` must still include credentials for enabled local-only jobs and must not include absent destinations.
+
 - [ ] Write RED tests for valid local-only no-destination config; absent/malformed username/auth database/tool path; remote-mode validation retention; unknown mode; revision/secret-ref behavior.
 - [ ] Sync and run `go test ./internal/config -count=1 -timeout 120s` to observe RED.
 - [ ] Implement minimal strict YAML validation and backward-compatible decode for existing configs.
 - [ ] Sync; run focused/race/full tests, vet/build; independent review and fix loop; stage only task files, scan staged bytes and commit `feat(config): define local-only backup sources`.
+
+### Task T06a2: Durable cancellation of an active run
+
+**Files:** Modify `internal/state/runs.go` and `internal/state/runs_test.go` only.
+
+**Interface:** `Store.Cancel(ctx,runID,requestID)` must atomically transition `queued`, `preflight` or `dumping` to `cancelled` and record an idempotent `run_commands` row. A replay returns the same terminal result. A competing terminal transition returns a safe conflict. The service signals the child only after durable cancellation, then waits for process reaping before replying. Do not add remote `delivering` cancellation behavior in M02.
+
+- [ ] Write RED tests for active-state cancel, replay, competing terminal transition and event sequence.
+- [ ] Sync and run native `go test ./internal/state -run TestCancel -count=1 -timeout 120s`; observe RED.
+- [ ] Implement minimal state change; sync, run state/race/full tests, vet/build; independent review/fix loop; scoped commit `fix(state): persist active backup cancellation`.
+
+### Task T06a3: Truthful artifact outcomes and cancellation guard
+
+**Files:** Modify `internal/state/artifacts.go`, `internal/state/artifacts_test.go` only; add a new migration only if a durable safe error code is required. Preserve historical migrations.
+
+**Interface:** Add `FinishArtifact(ctx,id,outcome)` for `failed` or `interrupted`, valid only from `writing`. This records an ordinary failed/cancelled attempt without claiming a completed ciphertext. A preflight failure may be represented by an intent with explicit tool version `unknown`, immediately finished as `failed`; `StageArtifact` must reject that sentinel. `StageArtifact` must atomically require the parent run still be `dumping`, so a concurrent durable Cancel cannot stage a new artifact. A staged sibling that completed before a later failure remains staged. Do not store native stderr or secrets in the catalog.
+
+- [ ] Write RED tests for failed and interrupted attempts, invalid outcome/replay, unknown-version refusal, cancel-before-stage and concurrent cancel-versus-stage single winner.
+- [ ] Sync and run native `go test ./internal/state -run 'TestArtifact' -count=1 -timeout 120s`; observe RED.
+- [ ] Implement the smallest atomic store changes; sync, run state/race/full tests, vet/build; independent review/fix loop; scoped commit `fix(state): record failed backup artifacts`.
+
+### Task T06a4: Accepted request replay lookup
+
+**Files:** Modify `internal/state/runs.go` and `internal/state/runs_test.go` only.
+
+**Interface:** Resolve an already accepted start request before checking whether its job remains enabled in the current config. A cancel command ID in the same namespace remains a conflict. The caller compares the original payload hash before returning a replay; a changed job ID with the same request ID is not accepted as the original request.
+
+**Evidence:** Native WSL RED/GREEN focused tests and the state race/full suite, vet and build passed. Independent state review found no blocker. Scoped local commit `08ca645`.
 
 ### Task T06c: Bounded encrypted backup worker
 
