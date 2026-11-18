@@ -1,6 +1,10 @@
 # Current status
 
-**Document status:** M02 T01-T07 done on `feature/m02-completion`; local integration and release not_started, 2026-11-18.
+**Document status:** M02 T01-T07 integrated into local `main`; release not_started, 2026-11-18.
+
+## M02 local integration - 2026-11-18
+
+The human requested the final changes be merged into `main`. `feature/m02-completion` was clean and 24 commits ahead of local `main`; `git merge --ff-only feature/m02-completion` advanced `main` from `fc604fc` to `dcc770f`. Native WSL `go test ./... -count=1 -timeout 120s` exited 0 before and after the fast-forward. All other inspected local branches have zero commits ahead of `main`. This is local integration only: `origin/main` remains at `fc604fc` at the last local ref check, and no new push, cloud upload or production deployment occurred. The primary planning checkout was not modified.
 
 ## M02 T07 disposable acceptance verified - 2026-11-18
 

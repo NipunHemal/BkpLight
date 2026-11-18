@@ -1,12 +1,14 @@
 # Agent instructions
 
-**Document status:** Active; M02 T01-T07 verified on `feature/m02-completion`, local integration/release not_started, 2026-11-18. Earlier disposition entries below are retained as history.
+**Document status:** Active; M02 T01-T07 locally integrated into `main`, release not_started, 2026-11-18. Earlier disposition entries below are retained as history.
 
 ## Purpose
 
 Guide agents through verified project context, scoped work and evidence-based completion. Documentation templates and conversational proposals are not approved requirements or architecture.
 
 ## Current authorization and approval gates
+
+- Latest disposition (2026-11-18): the human explicitly requested merging all latest changes into `main`. The clean `feature/m02-completion` branch was 24 commits ahead of `main` with no divergence; local `main` fast-forwarded from `fc604fc` to `dcc770f`. The full native WSL Go suite passed before and after the fast-forward, and all other inspected local branches have zero commits ahead of `main`. This H3 authorization covers the local merge. No new push, cloud upload or production deployment is authorized; H4 remains outstanding. See [current status](docs/05-progress/current-status.md).
 
 - Latest disposition (2026-11-18): T07 disposable acceptance harness is committed locally as `d86a097` after private-network PostgreSQL/MongoDB archive inspection, fault/resource and live-write cases, independent harness and whole-branch review, and fresh native full/race/vet/module/build checks. The [integrated evidence](docs/06-testing/m02-foundation-evidence.md) states exact limits: local `staged` only, archive inspection rather than restore verification, and full-tmpfs refusal rather than proven BkpLight write-time `ENOSPC`. M02 task execution and documentation are complete on the feature branch; no new push, merge, cloud upload or production deployment is authorized.
 

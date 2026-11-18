@@ -4,7 +4,7 @@
 
 ## Current disposition - 2026-11-18
 
-The M02 disposable fixture and native tooling blockers are resolved; M02 T01-T07 are verified on `feature/m02-completion`. The [integrated evidence](../06-testing/m02-foundation-evidence.md) limits that claim to local encrypted staging and archive inspection. M00 production inventory remains incomplete. M03 remote-delivery planning, any new branch integration/push under H3, and production deployment under H4 are separate future decisions. The older entries below preserve the history of resolved setup blockers.
+The M02 disposable fixture and native tooling blockers are resolved; M02 T01-T07 are locally integrated into `main`. The [integrated evidence](../06-testing/m02-foundation-evidence.md) limits that claim to local encrypted staging and archive inspection. M00 production inventory remains incomplete. M03 remote-delivery planning, any new push under H3, and production deployment under H4 are separate future decisions. The older entries below preserve the history of resolved setup blockers.
 
 ## Toolchain blocker resolved - 2026-10-25
 

@@ -1,6 +1,6 @@
 # Documentation index
 
-**Document status:** Active navigation; M02 T01-T07 verified on feature branch, integration/release not_started, 2026-11-18.
+**Document status:** Active navigation; M02 T01-T07 integrated into local `main`, release not_started, 2026-11-18.
 
 ## Purpose
 
@@ -8,7 +8,7 @@ Navigate project documentation and distinguish templates from approved or verifi
 
 ## Status and authority
 
-Latest update, 2026-11-18: M02 local-only backup tasks T01-T07 are verified on `feature/m02-completion`; [integrated evidence](06-testing/m02-foundation-evidence.md) covers BkpLight-produced archives, faults and live writes on the disposable fixture. The newer feature commits are not integrated or published by this work. Deployment remains unapproved. See [current status](05-progress/current-status.md) and the [M02 task register](03-planning/implementation-plans/2026-11-03-m02-encrypted-local-backups.md#file-map-and-task-register).
+Latest update, 2026-11-18: M02 local-only backup tasks T01-T07 are integrated into local `main`; [integrated evidence](06-testing/m02-foundation-evidence.md) covers BkpLight-produced archives, faults and live writes on the disposable fixture. The merge has not been pushed by this work. Deployment remains unapproved. See [current status](05-progress/current-status.md) and the [M02 task register](03-planning/implementation-plans/2026-11-03-m02-encrypted-local-backups.md#file-map-and-task-register).
 
 - **Template:** structure exists; substantive information remains TODO.
 - **Draft:** content exists but is not approved.

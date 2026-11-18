@@ -1,6 +1,6 @@
 # Completed milestones
 
-**Document status:** M01 locally integrated; M02 engineering acceptance verified on feature branch, 2026-11-18.
+**Document status:** M01 and M02 locally integrated, 2026-11-18.
 
 ## Purpose
 
@@ -24,12 +24,12 @@ ARCH-01 completed when the human approved architecture v0.1/P01-P09; ADR-001 rec
 
 ## Product milestone register
 
-M01 is locally integrated. M02 has verified engineering acceptance on `feature/m02-completion` but is not merged, published by this work, or released. M00 production inventory remains incomplete and does not become complete from disposable fixture evidence.
+M01 and M02 are locally integrated into `main`. M02's engineering acceptance was verified on `feature/m02-completion` before the fast-forward. The new `main` commits have not been published by this work or released. M00 production inventory remains incomplete and does not become complete from disposable fixture evidence.
 
 | Milestone | Scope | Date | Verification evidence | Acceptance |
 |---|---|---|---|---|
 | M01 | Secure service foundation | 2026-11-03 local integration | [M01 foundation evidence](../06-testing/m01-foundation-evidence.md#m01-local-integration---2026-11-03) | Verified and locally integrated |
-| M02 | Encrypted local PostgreSQL/MongoDB backups | 2026-11-18 feature verification | [M02 integrated evidence](../06-testing/m02-foundation-evidence.md) and task commit `d86a097` | Engineering verified; integration/release pending |
+| M02 | Encrypted local PostgreSQL/MongoDB backups | 2026-11-18 local integration | [M02 integrated evidence](../06-testing/m02-foundation-evidence.md), task commit `d86a097`, local fast-forward to `dcc770f` | Engineering verified and locally integrated; release pending |
 
 ## Related documentation
 

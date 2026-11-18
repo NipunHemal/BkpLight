@@ -1,6 +1,10 @@
 # Session handoff
 
-**Document status:** M02 T01-T07 verified on `feature/m02-completion`; local integration and release not_started, 2026-11-18.
+**Document status:** M02 T01-T07 locally integrated into `main`; release not_started, 2026-11-18.
+
+## M02 local merge handoff - 2026-11-18
+
+The human explicitly requested merging all latest changes into `main`. A clean `feature/m02-completion` fast-forwarded local `main` from `fc604fc` to `dcc770f`; the full native WSL Go suite passed before and after. Other inspected local branches have no commits ahead of `main`. This worktree now checks out `main`; the original feature branch and other linked worktrees were preserved. The remote-tracking `origin/main` remains at `fc604fc` at the last local ref check. No push, cloud upload, restore verification or production deployment occurred. Next: M03 storage contract/signing-key custody and isolated S3/R2 fixture preflight before an executable plan; follow H1/H2 and do not use chat-disclosed credentials.
 
 ## M02 T07 acceptance handoff - 2026-11-18
 

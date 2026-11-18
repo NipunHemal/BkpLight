@@ -10,7 +10,7 @@
 
 **Spec:** [Approved architecture](../../02-architecture/system-overview.md), [database design](../../02-architecture/database-design.md), [security design](../../02-architecture/security-design.md), [M02 milestone](../milestones.md#m02---online-encrypted-database-archives-p0), [PRD](../../01-requirements/PRD.md).
 
-**Document status:** T01-T07 done on `feature/m02-completion`; T07 harness `d86a097`, evidence in [M02 foundation evidence](../../06-testing/m02-foundation-evidence.md), 2026-11-18. Earlier task-gate notes below are retained as history. The user authorized local M02 task commits and disposable staging fixture work, but no new push or merge.
+**Document status:** T01-T07 done and locally integrated into `main` on 2026-11-18; T07 harness `d86a097`, evidence in [M02 foundation evidence](../../06-testing/m02-foundation-evidence.md). Earlier task-gate notes below are retained as history. The human authorized the local fast-forward; no new push or deployment was authorized.
 
 **Current task status (2026-11-18):** T01-T07 done. T04 `4868c2c`, T05 `83f1898`, T06 final control task `7695307`, and T07 harness `d86a097`; [ADR-002](../../04-decisions/ADR-002-local-staging-run-outcome.md) is accepted. [Integrated evidence](../../06-testing/m02-foundation-evidence.md) covers BkpLight-produced encrypted archives, fault/resource and ongoing-write acceptance. No isolated restore or remote delivery is claimed.
 

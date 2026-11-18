@@ -1,6 +1,6 @@
 # Milestones
 
-**Document status:** Milestone register v0.1, updated 2026-11-18; M01 locally integrated, M02 verified on feature branch pending integration.
+**Document status:** Milestone register v0.1, updated 2026-11-18; M01 and M02 locally integrated, release not_started.
 
 ## Purpose
 
@@ -12,7 +12,7 @@ Define milestone entry criteria, work packages, deliverables and measurable exit
 |---|---|---|---|---|
 | M00 | P0 | TODO: planning owner / operator | backlog | Not produced |
 | M01 | P0 | Controller / task subagents | done; locally integrated | [Task register](implementation-plans/2026-10-24-m01-secure-service-foundation.md#task-register-and-order), [review and integration evidence](../06-testing/m01-foundation-evidence.md#m01-local-integration---2026-11-03) |
-| M02 | P0 | Controller / task subagents and independent reviewers | verified on feature branch; integration pending | [Task register](implementation-plans/2026-11-03-m02-encrypted-local-backups.md#file-map-and-task-register), [integrated fixture evidence](../06-testing/m02-foundation-evidence.md), T07 `d86a097` |
+| M02 | P0 | Controller / task subagents and independent reviewers | done; locally integrated | [Task register](implementation-plans/2026-11-03-m02-encrypted-local-backups.md#file-map-and-task-register), [integrated fixture evidence](../06-testing/m02-foundation-evidence.md), `main` at `dcc770f` before merge-status commit |
 | M03 | P0 | TODO: storage owner / reviewer | backlog | Not run |
 | M04 | P0 | TODO: recovery owner / reviewer | backlog | Not run |
 | M05 | P1 | TODO: orchestration owner / reviewer | backlog | Not run |

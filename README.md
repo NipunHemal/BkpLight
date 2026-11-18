@@ -1,6 +1,6 @@
 # BkpLight
 
-**Status:** M02 local-only backup tasks T01-T07 are verified on `feature/m02-completion`. Integration and production release have not occurred.
+**Status:** M02 local-only backup tasks T01-T07 are integrated into local `main`. Production release has not occurred.
 
 ## Purpose
 
@@ -28,7 +28,7 @@ Read the agent instructions, documentation index and current status. Use accepte
 
 ## Next phase
 
-M02 T01-T07 are verified on the feature branch. Disposable private-network acceptance produced and inspected two encrypted local archives per engine and exercised bounded fault/resource/live-write cases. Cloud delivery and isolated restore verification are later milestones; no new push, merge or deployment is authorized by this work. See [M02 integrated evidence](docs/06-testing/m02-foundation-evidence.md), [current status](docs/05-progress/current-status.md) and the [M02 task register](docs/03-planning/implementation-plans/2026-11-03-m02-encrypted-local-backups.md#file-map-and-task-register).
+M02 T01-T07 are integrated into local `main`. Disposable private-network acceptance produced and inspected two encrypted local archives per engine and exercised bounded fault/resource/live-write cases. Cloud delivery and isolated restore verification are later milestones; no push or deployment is authorized by this merge. See [M02 integrated evidence](docs/06-testing/m02-foundation-evidence.md), [current status](docs/05-progress/current-status.md) and the [M02 task register](docs/03-planning/implementation-plans/2026-11-03-m02-encrypted-local-backups.md#file-map-and-task-register).
 
 ## Related documentation
 
