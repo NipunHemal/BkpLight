@@ -1,6 +1,6 @@
 # Milestones
 
-**Document status:** Milestone register v0.1, updated 2026-11-03; M01 locally integrated, M02 partial local execution blocked on database fixtures.
+**Document status:** Milestone register v0.1, updated 2026-11-18; M01 locally integrated, M02 verified on feature branch pending integration.
 
 ## Purpose
 
@@ -12,7 +12,7 @@ Define milestone entry criteria, work packages, deliverables and measurable exit
 |---|---|---|---|---|
 | M00 | P0 | TODO: planning owner / operator | backlog | Not produced |
 | M01 | P0 | Controller / task subagents | done; locally integrated | [Task register](implementation-plans/2026-10-24-m01-secure-service-foundation.md#task-register-and-order), [review and integration evidence](../06-testing/m01-foundation-evidence.md#m01-local-integration---2026-11-03) |
-| M02 | P0 | TODO: database owner / reviewer | in_progress; fixture blocked | T02 `0d42a51`, T03 `a1cbc5d` with [local evidence](../06-testing/m02-local-evidence.md); T01/T04-T07 outstanding |
+| M02 | P0 | Controller / task subagents and independent reviewers | verified on feature branch; integration pending | [Task register](implementation-plans/2026-11-03-m02-encrypted-local-backups.md#file-map-and-task-register), [integrated fixture evidence](../06-testing/m02-foundation-evidence.md), T07 `d86a097` |
 | M03 | P0 | TODO: storage owner / reviewer | backlog | Not run |
 | M04 | P0 | TODO: recovery owner / reviewer | backlog | Not run |
 | M05 | P1 | TODO: orchestration owner / reviewer | backlog | Not run |
@@ -21,7 +21,7 @@ Define milestone entry criteria, work packages, deliverables and measurable exit
 | M08 | P2 | TODO: DevOps owner / reviewer | backlog | Not run |
 | M09 | P2 | TODO: release owner / human approver | backlog | Not run |
 
-Roles are responsibilities, not assumed staffing or delegation permission. These rows are the authoritative milestone states; every checkbox below is future work.
+Roles are responsibilities, not assumed staffing or delegation permission. These rows are the authoritative milestone states; the checklists below describe milestone exit criteria and must be read with the linked evidence.
 
 ## M00 - Planning prerequisites (P0)
 

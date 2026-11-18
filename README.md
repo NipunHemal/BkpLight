@@ -1,6 +1,6 @@
 # BkpLight
 
-**Status:** M01 foundation and partial M02 encrypted staging/catalog work are merged locally into `main`. Database fixture access blocks the remaining M02 tasks. No production release.
+**Status:** M02 local-only backup tasks T01-T07 are verified on `feature/m02-completion`. Integration and production release have not occurred.
 
 ## Purpose
 
@@ -8,9 +8,9 @@ Build a single-server database backup service in stages, following the approved 
 
 ## Current state
 
-The Linux Go daemon provides strict offline YAML validation, bounded secret-file resolution, private SQLite ownership and configuration/run history primitives, safe rotating logs, internal native-process supervision and a restricted Unix-socket control API. Config changes apply on controlled restart. State has one daemon owner; CLI commands use local IPC.
+The Linux Go daemon provides strict offline YAML validation, bounded secret-file resolution, private SQLite ownership and configuration/run history, safe rotating logs, native-process supervision and a restricted Unix-socket control API. Config changes apply on controlled restart. State has one daemon owner; CLI commands use local IPC. M02 adds manual local-only PostgreSQL and standalone MongoDB backups, encrypted staging and per-database artifact history. A local `staged` run does not mean remote delivery or restore verification.
 
-Health explicitly reports scope `foundation`, with scheduler and backup engine `not_implemented`. M01 does not perform dumps, uploads, restores, retention, scheduled work or webhook delivery. Backup/provider commands return unsupported status. No Docker deployment or CI configuration is shipped in this milestone.
+Health reports scheduler `not_implemented` and reports backup-engine readiness when a local-only job is configured. Uploads, restores, retention execution, scheduled work and webhook delivery remain unimplemented. No Docker deployment or CI configuration is shipped in this milestone.
 
 After building on the [qualified Linux development environment](docs/03-planning/development-environment.md):
 
@@ -28,7 +28,7 @@ Read the agent instructions, documentation index and current status. Use accepte
 
 ## Next phase
 
-M01 task and whole-branch reviews are closed. The user approved its local fast-forward merge into `main`, and full native WSL tests passed after integration. The user then authorized M02 inline execution. M02's encrypted staging and catalog primitives pass local native tests; database-tool fixtures remain blocked on private server access. Backup commands still report `not_implemented`. Push and deployment remain unapproved. See [M02 evidence](docs/06-testing/m02-local-evidence.md), [current status](docs/05-progress/current-status.md) and the [M02 task register](docs/03-planning/implementation-plans/2026-11-03-m02-encrypted-local-backups.md#file-map-and-task-register).
+M02 T01-T07 are verified on the feature branch. Disposable private-network acceptance produced and inspected two encrypted local archives per engine and exercised bounded fault/resource/live-write cases. Cloud delivery and isolated restore verification are later milestones; no new push, merge or deployment is authorized by this work. See [M02 integrated evidence](docs/06-testing/m02-foundation-evidence.md), [current status](docs/05-progress/current-status.md) and the [M02 task register](docs/03-planning/implementation-plans/2026-11-03-m02-encrypted-local-backups.md#file-map-and-task-register).
 
 ## Related documentation
 

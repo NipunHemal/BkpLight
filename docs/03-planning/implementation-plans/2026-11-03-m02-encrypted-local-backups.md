@@ -10,9 +10,9 @@
 
 **Spec:** [Approved architecture](../../02-architecture/system-overview.md), [database design](../../02-architecture/database-design.md), [security design](../../02-architecture/security-design.md), [M02 milestone](../milestones.md#m02---online-encrypted-database-archives-p0), [PRD](../../01-requirements/PRD.md).
 
-**Document status:** T01-T06 done on `feature/m02-completion`; T07 acceptance pending, 2026-11-17. Earlier task-gate notes below are retained as history. The user authorized local M02 task commits and disposable staging fixture work, but no new push or merge.
+**Document status:** T01-T07 done on `feature/m02-completion`; T07 harness `d86a097`, evidence in [M02 foundation evidence](../../06-testing/m02-foundation-evidence.md), 2026-11-18. Earlier task-gate notes below are retained as history. The user authorized local M02 task commits and disposable staging fixture work, but no new push or merge.
 
-**Current task status (2026-11-17):** T01-T06 done. T04 `4868c2c`, T05 `83f1898`, and T06 final control task `7695307`; [ADR-002](../../04-decisions/ADR-002-local-staging-run-outcome.md) is accepted. T07 requires a BkpLight-produced encrypted archive and fault/resource acceptance on the disposable fixture; its native tool matrix alone is insufficient.
+**Current task status (2026-11-18):** T01-T07 done. T04 `4868c2c`, T05 `83f1898`, T06 final control task `7695307`, and T07 harness `d86a097`; [ADR-002](../../04-decisions/ADR-002-local-staging-run-outcome.md) is accepted. [Integrated evidence](../../06-testing/m02-foundation-evidence.md) covers BkpLight-produced encrypted archives, fault/resource and ongoing-write acceptance. No isolated restore or remote delivery is claimed.
 
 ## Global constraints and entry gates
 
@@ -43,7 +43,7 @@
 | T04 PostgreSQL selected-database producer | done | T01-T03 | custom-format dumps with version/permission/scope evidence | `4868c2c` |
 | T05 Standalone MongoDB producer | done | T01-T03 | archive/gzip dumps with explicit live-consistency limit | `83f1898` |
 | T06 M02 run orchestration and local control | done | T04-T05, accepted ADR-002 | manual backup run, per-database outcomes and history; [T06 task plan](2026-11-16-m02-t06-manual-orchestration.md) | `7695307` final task; see task plan for earlier commits |
-| T07 Integrated acceptance and review | ready | T06 | end-to-end, fault and resource evidence | TODO |
+| T07 Integrated acceptance and review | done | T06 | end-to-end, fault and resource evidence | `d86a097`; [evidence](../../06-testing/m02-foundation-evidence.md) |
 
 ### Task 1: Fixture and compatibility gate
 
@@ -142,10 +142,10 @@ The native command and consistency constraints follow the [PostgreSQL `pg_dump` 
 
 **Files:** Update `docs/06-testing/m02-foundation-evidence.md`, `docs/05-progress/current-status.md`, `docs/08-agent-memory/session-handoff.md`, `README.md` and only necessary acceptance documentation.
 
-- [ ] Use disposable fixtures for PostgreSQL and MongoDB with ongoing writes. Exercise success, wrong permissions, lost network, producer crash, encryption error, full disk, concurrent jobs, restart with partials, and sibling success after one database failure.
-- [ ] Verify encrypted archives with a private fixture identity and native archive inspection. This is archive validation, not an isolated restore-verification claim; M04 owns restore verification.
-- [ ] Run native Linux `go test ./... -count=1 -timeout 120s`, `go test -race ./... -count=1 -timeout 180s`, `go vet ./...`, `go mod verify`, `go build ./cmd/bkplight`, plus bounded fault tests. Increase timeouts only with recorded cause and observed limits.
-- [ ] Perform independent architecture/security/code review, fix findings with scoped regression tests and re-review. Update task hashes, exact evidence, known limits and handoff. Commit `docs(m02): record encrypted local backup evidence`.
+- [x] Use disposable fixtures for PostgreSQL and MongoDB with ongoing writes. Exercise success, wrong permissions, lost network, producer failure, encryption error, full test-owned tmpfs, concurrent jobs, restart with an orphan partial, and sibling success after one database failure. See [exact limits](../../06-testing/m02-foundation-evidence.md#limits-and-remaining-work).
+- [x] Verify encrypted archives with a private fixture identity and native archive inspection. This is archive validation, not an isolated restore-verification claim; M04 owns restore verification.
+- [x] Run native Linux `go test ./... -count=1 -timeout 120s`, `go test -race ./... -count=1 -timeout 180s`, `go vet ./...`, `go mod verify`, `go build ./cmd/bkplight`, plus bounded fault tests. The recorded build used `-o /tmp/bkplight-m02-final`.
+- [x] Perform independent architecture/security/code review, fix harness findings and re-review. Update task hash, exact evidence, known limits and handoff.
 
 **Exit:** M02 milestone exit criteria have observed evidence for the tested matrix. This is neither production inventory nor authorization to merge or deploy.
 

@@ -1,6 +1,6 @@
 # Roadmap
 
-**Document status:** Roadmap v0.1, prepared 2026-10-24 against approved architecture v0.1; planning only, H2 not granted.
+**Document status:** Approved architecture roadmap v0.1, prepared 2026-10-24; progress tracked separately in [current status](../05-progress/current-status.md), updated 2026-11-18.
 
 ## Purpose
 
@@ -22,7 +22,7 @@ Use Superpowers writing-plans for decomposition, testable deliverables, dependen
 
 ## Priorities and delivery order
 
-Priority is sequencing, not permission to omit scope. **P0** establishes safe recovery and its prerequisites. **P1** completes required V1 operations/adapters. **P2** qualifies and prepares the complete release. Every milestone is required before claiming V1 release readiness; P2 is not optional polish. All product milestones start in `backlog`; no runtime work is complete.
+Priority is sequencing, not permission to omit scope. **P0** establishes safe recovery and its prerequisites. **P1** completes required V1 operations/adapters. **P2** qualifies and prepares the complete release. Every milestone is required before claiming V1 release readiness; P2 is not optional polish. This table is the original delivery order; actual milestone states are in [current status](../05-progress/current-status.md).
 
 | ID | Priority | Milestone / deliverable | Depends on | Exit evidence |
 |---|---|---|---|---|

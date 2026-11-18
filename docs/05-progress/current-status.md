@@ -1,6 +1,10 @@
 # Current status
 
-**Document status:** M02 on `feature/m02-completion`; T01-T06 done, T07 acceptance ready; release not_started, 2026-11-17.
+**Document status:** M02 T01-T07 done on `feature/m02-completion`; local integration and release not_started, 2026-11-18.
+
+## M02 T07 disposable acceptance verified - 2026-11-18
+
+The [integrated evidence](../06-testing/m02-foundation-evidence.md) records a fresh BkpLight-produced, encrypted local archive for each of two selected PostgreSQL and two selected standalone MongoDB databases. All four decrypted in private server tmpfs and passed native archive inspection. The core fault harness observed permission, configured-cap, encryption, producer/sibling, orphan-partial restart, concurrency, network loss and PostgreSQL live-write outcomes; its final rerun passed after tightened assertions. A separate edge harness observed MongoDB live-write overlap and safe refusal on a full, test-owned tmpfs. Fresh native full/race/vet/module/build checks passed. Independent whole-branch review found no confirmed M02 worker/catalog/staging/control code blocker. T07 acceptance harness commit is `d86a097`. `staged` remains local-only; no isolated restore verification, off-host upload, new push, merge or production deployment is authorized.
 
 ## M02 T06 local control complete - 2026-11-17
 

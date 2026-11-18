@@ -1,6 +1,6 @@
 # M02 disposable database compatibility matrix
 
-**Document status:** Tested on the disposable fixture, 2026-11-16. This is native-tool qualification; application backup and restore are still pending.
+**Document status:** Tested native-tool qualification on the disposable fixture, 2026-11-16; BkpLight application backup acceptance was subsequently verified on 2026-11-18 in the [integrated evidence](m02-foundation-evidence.md). Restore verification remains pending.
 
 ## Scope
 
@@ -29,7 +29,7 @@ MongoDB `mongodump --archive --gzip --db` runs once per selected database with t
 
 ## Repetition
 
-Use the [native Linux development instructions](../03-planning/development-environment.md#m02-disposable-database-fixture). The test consumes the existing label-scoped, synthetic seed and reads the fixture credentials via private server-side files. The ordinary offline integration run skips this test. The focused fixture run qualifies these image, tool and topology combinations only. BkpLight adapter execution, isolated restore and production acceptance have separate evidence.
+Use the [native Linux development instructions](../03-planning/development-environment.md#m02-disposable-database-fixture). The test consumes the existing label-scoped, synthetic seed and reads the fixture credentials via private server-side files. The ordinary offline integration run skips this test. The focused fixture run qualifies these image, tool and topology combinations only. [BkpLight application archive acceptance](m02-foundation-evidence.md) is separate; isolated restore and production acceptance remain unverified.
 
 ## Observed verification
 

@@ -1,6 +1,10 @@
 # Session handoff
 
-**Document status:** M02 on `feature/m02-completion`; T01-T06 done, T07 acceptance ready; release not_started, 2026-11-17.
+**Document status:** M02 T01-T07 verified on `feature/m02-completion`; local integration and release not_started, 2026-11-18.
+
+## M02 T07 acceptance handoff - 2026-11-18
+
+Fresh disposable-fixture archive acceptance passed for two PostgreSQL and two standalone MongoDB databases after moving decrypted plaintext to `/dev/shm`. Core fault acceptance passed its final rerun with precise sibling and writer-overlap assertions. MongoDB live-write and full test-owned tmpfs acceptance passed. Fresh native full/race/vet/module/build checks passed; the six acceptance harnesses are committed as `d86a097`. See [integrated evidence](../06-testing/m02-foundation-evidence.md) for exact outcomes and limits. Whole-branch read-only review found no confirmed M02 code blocker; harness re-reviews closed safety findings. The next product milestone is M03 remote delivery planning, subject to the lifecycle and actual authorization. No new push, merge, cloud upload, isolated restore verification or production deployment is authorized.
 
 ## M02 T07 acceptance handoff - 2026-11-17
 
