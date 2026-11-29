@@ -1,6 +1,10 @@
 # Current status
 
-**Document status:** M02 T01-T07 integrated into local `main`; release not_started, 2026-11-18.
+**Document status:** M02 T01-T07 published on `origin/main`; release not_started, 2026-11-30.
+
+## M02 GitHub publication - 2026-11-30
+
+The human requested committing safe changes across worktrees, merging to `main`, and pushing to Git. All named local branches had zero commits ahead of `main`; the other registered worktrees had no tracked or staged changes. The detached Antigravity workspace had an empty result file and a task prompt, while an Orca workspace had two generated cache files, one with credential-related text. These untracked artifacts were preserved and excluded from Git. Fresh native Ubuntu WSL `go test ./... -count=1 -timeout 120s`, `go vet ./...`, and `go mod verify` exited 0 on a private native copy of local `main`; `git diff --check` and the unpublished-range credential/path scan found no hits. `git push origin main` fast-forwarded GitHub from `fc604fc` to `d8070e8`, and `git ls-remote` confirmed the remote ref. No cloud upload, isolated restore verification, production deployment, worktree deletion or branch deletion occurred. M03 remote-delivery planning is next; M00 production inventory remains incomplete.
 
 ## M02 local integration - 2026-11-18
 

@@ -1,12 +1,14 @@
 # Agent instructions
 
-**Document status:** Active; M02 T01-T07 locally integrated into `main`, release not_started, 2026-11-18. Earlier disposition entries below are retained as history.
+**Document status:** Active; M02 T01-T07 integrated into `main` and published to `origin/main`, release not_started, 2026-11-30. Earlier disposition entries below are retained as history.
 
 ## Purpose
 
 Guide agents through verified project context, scoped work and evidence-based completion. Documentation templates and conversational proposals are not approved requirements or architecture.
 
 ## Current authorization and approval gates
+
+- Latest disposition (2026-11-30): the human explicitly requested committing all safe changes across worktrees, merging into `main`, and pushing to Git. Every named local branch was already contained in local `main`; no additional merge or source commit was needed. The fresh native WSL full Go suite, vet and module verification passed. The 25 unpublished commits passed diff and credential-pattern checks, and `origin/main` fast-forwarded from `fc604fc` to `d8070e8`; `git ls-remote` confirmed the remote ref. Untracked agent task/result and Orca cache files were excluded as generated workspace artifacts; the cache included credential-related text. Worktrees and branches were preserved. This H3 authorization covers publication of the integrated work and this status record, not cloud upload or production deployment. See [current status](docs/05-progress/current-status.md).
 
 - Latest disposition (2026-11-18): the human explicitly requested merging all latest changes into `main`. The clean `feature/m02-completion` branch was 24 commits ahead of `main` with no divergence; local `main` fast-forwarded from `fc604fc` to `dcc770f`. The full native WSL Go suite passed before and after the fast-forward, and all other inspected local branches have zero commits ahead of `main`. This H3 authorization covers the local merge. No new push, cloud upload or production deployment is authorized; H4 remains outstanding. See [current status](docs/05-progress/current-status.md).
 

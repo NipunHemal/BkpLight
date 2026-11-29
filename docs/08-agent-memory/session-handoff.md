@@ -1,6 +1,10 @@
 # Session handoff
 
-**Document status:** M02 T01-T07 locally integrated into `main`; release not_started, 2026-11-18.
+**Document status:** M02 T01-T07 published on `origin/main`; release not_started, 2026-11-30.
+
+## M02 publication handoff - 2026-11-30
+
+The human authorized a cross-worktree commit/merge/push. All named local branches were already ancestors of local `main`, so no new merge was needed. Other worktrees had no tracked changes; untracked Antigravity task/result and Orca cache files were preserved and excluded as generated artifacts, including credential-related cache text. Fresh private native WSL full Go tests, vet and module verification passed. After diff and secret-pattern review, `origin/main` advanced from `fc604fc` to `d8070e8`; remote ref verification matched. The publication status documentation is a separate follow-up commit. Next: M03 storage contract, signing-key custody and isolated S3/R2 fixture preflight before an executable plan. M00 production inventory remains incomplete. No cloud upload, isolated restore verification or production deployment occurred.
 
 ## M02 local merge handoff - 2026-11-18
 
